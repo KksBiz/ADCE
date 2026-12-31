@@ -1,0 +1,2847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>ADCE – AI Decision Crowdsourcing Engine</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+
+:root{
+  --bg:#0B1020;--bg2:#0F1B33;--bg3:#111827;
+  --card:#131f35;--card2:#0d1726;--card3:#0a1322;
+  --border:rgba(56,139,253,0.18);--border2:rgba(56,139,253,0.35);--border3:rgba(56,139,253,0.08);
+  --blue:#3B82F6;--cyan:#06B6D4;--purple:#8B5CF6;
+  --glow:rgba(59,130,246,0.15);
+  --text:#E8F0FE;--text2:#A8BEDC;--muted:#6B7FA8;--dim:#3D4F6A;
+  --green:#10B981;--green2:#059669;
+  --amber:#F59E0B;--red:#EF4444;--pink:#EC4899;
+  --font:'Space Grotesk',sans-serif;--mono:'JetBrains Mono',monospace;
+}
+
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font);overflow:hidden;}
+
+/* ─── LAYOUT ─── */
+.app{
+  display:flex;flex-direction:column;height:100vh;height:100dvh;
+  max-width:430px;margin:0 auto;
+  background:linear-gradient(180deg,#0e1929 0%,var(--bg) 100%);
+  position:relative;overflow:hidden;
+  border-left:0.5px solid var(--border3);border-right:0.5px solid var(--border3);
+}
+
+/* ─── HEADER ─── */
+.header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 20px 12px;
+  background:linear-gradient(180deg,rgba(15,27,51,0.95) 0%,rgba(11,16,32,0.0) 100%);
+  border-bottom:0.5px solid var(--border);
+  flex-shrink:0;
+}
+.logo{display:flex;align-items:center;gap:10px;}
+.logo-mark{
+  width:38px;height:38px;border-radius:11px;
+  background:linear-gradient(135deg,#1D4ED8 0%,#0891B2 100%);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:13px;font-weight:600;color:#fff;
+  box-shadow:0 0 20px rgba(59,130,246,0.4);
+}
+.logo-title{font-size:19px;font-weight:700;letter-spacing:-0.5px;}
+.logo-title b{color:var(--cyan);}
+.logo-sub{font-size:9.5px;color:var(--muted);letter-spacing:1.2px;margin-top:1px;font-weight:500;}
+.hdr-right{display:flex;align-items:center;gap:8px;}
+.icon-btn{
+  width:36px;height:36px;border-radius:9px;
+  background:var(--card);border:0.5px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;position:relative;transition:background 0.15s;
+}
+.icon-btn:hover{background:rgba(59,130,246,0.1);}
+.badge-dot{
+  position:absolute;top:8px;right:8px;
+  width:6px;height:6px;border-radius:50%;
+  background:var(--blue);border:1.5px solid var(--bg);
+}
+.avatar{
+  width:36px;height:36px;border-radius:50%;
+  background:linear-gradient(135deg,#1D4ED8,#0891B2);
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:600;color:#fff;
+  border:1.5px solid var(--border2);
+}
+
+/* ─── SCROLLABLE CONTENT ─── */
+.content{flex:1;overflow-y:auto;overflow-x:hidden;}
+.content::-webkit-scrollbar{width:2px;}
+.content::-webkit-scrollbar-thumb{background:var(--dim);border-radius:2px;}
+
+/* ─── PAGES ─── */
+.page{display:none;flex-direction:column;gap:14px;padding:16px 16px 80px;animation:fadeUp 0.22s ease;}
+.page.active{display:flex;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+/* ─── BOTTOM NAV ─── */
+.bottom-nav{
+  display:flex;background:rgba(13,23,38,0.97);
+  border-top:0.5px solid var(--border);
+  padding:6px 0 14px;flex-shrink:0;
+  backdrop-filter:blur(12px);
+  width:100%;
+}
+.nav-item{
+  flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+  cursor:pointer;padding:4px 2px;transition:all 0.18s;
+  min-width:0;overflow:hidden;
+}
+.nav-item .ni-icon{font-size:20px;line-height:1;}
+.nav-item .ni-label{font-size:9.5px;font-weight:500;color:var(--muted);transition:color 0.18s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;text-align:center;}
+.nav-item.active .ni-label{color:var(--blue);}
+.nav-item.active .ni-icon{filter:drop-shadow(0 0 6px rgba(59,130,246,0.6));}
+
+/* ─── CARDS ─── */
+.card{background:var(--card);border:0.5px solid var(--border);border-radius:18px;padding:16px;}
+.card-sm{padding:13px 15px;border-radius:14px;}
+.c-label{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:5px;font-weight:500;}
+.c-val{font-size:27px;font-weight:700;font-family:var(--mono);letter-spacing:-1px;}
+.c-val.green{color:var(--green);}
+.c-val.blue{color:var(--blue);}
+.c-val.amber{color:var(--amber);}
+.c-sub{font-size:11.5px;color:var(--muted);margin-top:3px;}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.three-col{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
+.sec-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:11px;}
+.sec-title{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.9px;font-weight:600;}
+.sec-link{font-size:12px;color:var(--blue);cursor:pointer;font-weight:500;}
+.divider{height:0.5px;background:var(--border);margin:10px 0;}
+
+/* ─── WALLET HERO ─── */
+.wallet-hero{
+  background:linear-gradient(135deg,#0d1e3d 0%,#152a4a 50%,#0d1e3d 100%);
+  border:0.5px solid var(--border2);border-radius:22px;padding:22px;
+  position:relative;overflow:hidden;
+}
+.wh-orb1{
+  position:absolute;top:-60px;right:-50px;width:160px;height:160px;border-radius:50%;
+  background:radial-gradient(circle,rgba(59,130,246,0.22) 0%,transparent 70%);
+  pointer-events:none;
+}
+.wh-orb2{
+  position:absolute;bottom:-80px;left:-40px;width:140px;height:140px;border-radius:50%;
+  background:radial-gradient(circle,rgba(6,182,212,0.14) 0%,transparent 70%);
+  pointer-events:none;
+}
+.wh-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;}
+.wh-chip{
+  background:rgba(59,130,246,0.12);border:0.5px solid var(--border2);
+  color:var(--blue);font-size:9.5px;font-weight:700;
+  padding:5px 11px;border-radius:20px;letter-spacing:0.7px;
+}
+.wh-amount-label{font-size:10.5px;color:var(--muted);letter-spacing:0.5px;margin-bottom:5px;}
+.wh-amount{font-size:38px;font-weight:700;font-family:var(--mono);letter-spacing:-2px;line-height:1;}
+.wh-amount sup{font-size:18px;color:var(--muted);vertical-align:super;margin-right:2px;}
+.wh-actions{display:flex;gap:10px;margin-top:18px;}
+.wh-btn{
+  flex:1;padding:11px;border-radius:11px;font-size:13.5px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  cursor:pointer;border:none;transition:all 0.15s;font-family:var(--font);
+}
+.wh-btn.primary{background:var(--blue);color:#fff;box-shadow:0 4px 15px rgba(59,130,246,0.35);}
+.wh-btn.primary:hover{background:#2563EB;}
+.wh-btn.secondary{background:rgba(59,130,246,0.1);color:var(--blue);border:0.5px solid var(--border2);}
+.wh-btn.secondary:hover{background:rgba(59,130,246,0.2);}
+.wh-btn:active{transform:scale(0.97);}
+
+/* ─── PROGRESS ─── */
+.prog-row{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:7px;}
+.prog-bar{height:7px;background:var(--card2);border-radius:10px;overflow:hidden;}
+.prog-fill{height:100%;border-radius:10px;background:linear-gradient(90deg,var(--blue),var(--cyan));transition:width 0.6s ease;}
+.prog-fill.amber{background:linear-gradient(90deg,var(--amber),#FCD34D);}
+.prog-fill.green{background:linear-gradient(90deg,var(--green),#34D399);}
+
+/* ─── AI SCORE ─── */
+.ai-score-row{display:flex;align-items:center;gap:16px;}
+.score-ring{position:relative;width:84px;height:84px;flex-shrink:0;}
+.score-ring svg{transform:rotate(-90deg);}
+.score-num{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  font-size:21px;font-weight:700;font-family:var(--mono);color:var(--cyan);
+}
+.score-items{flex:1;display:flex;flex-direction:column;gap:9px;}
+.si-row{display:flex;justify-content:space-between;align-items:center;}
+.si-label{font-size:11.5px;color:var(--muted);}
+.si-right{display:flex;align-items:center;gap:7px;}
+.si-bar{width:70px;height:5px;background:var(--card2);border-radius:4px;overflow:hidden;}
+.si-fill{height:100%;border-radius:4px;}
+.si-val{font-size:11px;font-family:var(--mono);font-weight:500;min-width:22px;text-align:right;}
+
+/* ─── EARNINGS LIST ─── */
+.earn-item{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:0.5px solid var(--border);}
+.earn-item:last-child{border-bottom:none;padding-bottom:0;}
+.ei-left{display:flex;align-items:center;gap:12px;}
+.ei-icon{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;}
+.ei-title{font-size:13px;font-weight:500;margin-bottom:2px;}
+.ei-sub{font-size:11px;color:var(--muted);}
+.ei-amt{font-size:15px;font-weight:700;font-family:var(--mono);}
+
+/* ─── DECISION TASK ─── */
+.task-wrap{background:var(--card);border:0.5px solid var(--border);border-radius:18px;overflow:hidden;}
+.task-hdr{
+  padding:14px 16px;border-bottom:0.5px solid var(--border);
+  display:flex;justify-content:space-between;align-items:center;
+}
+.task-hdr-title{font-size:14px;font-weight:600;}
+.chip{font-size:10px;padding:4px 10px;border-radius:20px;font-weight:700;letter-spacing:0.3px;}
+.chip-blue{background:rgba(59,130,246,0.15);color:var(--blue);}
+.chip-green{background:rgba(16,185,129,0.15);color:var(--green);}
+.chip-amber{background:rgba(245,158,11,0.15);color:var(--amber);}
+.chip-red{background:rgba(239,68,68,0.15);color:var(--red);}
+.chip-purple{background:rgba(139,92,246,0.15);color:var(--purple);}
+.chip-cyan{background:rgba(6,182,212,0.15);color:var(--cyan);}
+.task-body{padding:17px;}
+.task-q{font-size:15px;font-weight:500;line-height:1.6;color:var(--text);margin-bottom:16px;}
+.task-opts{display:flex;flex-direction:column;gap:9px;}
+.opt-btn{
+  padding:12px 14px;border-radius:11px;font-size:13px;font-weight:500;
+  background:var(--card2);border:0.5px solid var(--border);
+  cursor:pointer;display:flex;align-items:center;gap:11px;
+  transition:all 0.15s;font-family:var(--font);color:var(--text);text-align:left;
+  width:100%;
+}
+.opt-btn:hover{background:rgba(59,130,246,0.08);border-color:rgba(59,130,246,0.3);}
+.opt-btn.selected{background:rgba(59,130,246,0.14);border-color:var(--blue);color:var(--blue);}
+.opt-btn.correct{background:rgba(16,185,129,0.14);border-color:var(--green);color:var(--green);}
+.opt-btn.wrong{background:rgba(239,68,68,0.1);border-color:rgba(239,68,68,0.3);color:var(--red);opacity:0.7;}
+.opt-letter{
+  width:26px;height:26px;border-radius:7px;flex-shrink:0;
+  background:rgba(255,255,255,0.07);
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;font-family:var(--mono);
+}
+.conf-wrap{margin-top:15px;}
+.conf-lbl{font-size:12px;color:var(--muted);margin-bottom:8px;display:flex;justify-content:space-between;}
+.conf-lbl span{color:var(--blue);font-weight:600;font-family:var(--mono);}
+.slider{width:100%;-webkit-appearance:none;height:5px;border-radius:5px;background:var(--card2);outline:none;cursor:pointer;}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--blue);cursor:pointer;box-shadow:0 0 8px rgba(59,130,246,0.5);}
+.task-counter{display:flex;gap:5px;justify-content:center;padding:12px 0;}
+.tc-dot{width:8px;height:8px;border-radius:50%;background:var(--dim);transition:all 0.2s;}
+.tc-dot.done{background:var(--green);}
+.tc-dot.active{background:var(--blue);transform:scale(1.3);}
+
+/* ─── RESULT CARD ─── */
+.result-card{
+  background:rgba(16,185,129,0.08);border:0.5px solid rgba(16,185,129,0.3);
+  border-radius:13px;padding:14px;margin-top:12px;
+  display:flex;align-items:center;gap:14px;
+}
+.result-icon{font-size:28px;}
+.result-earn{font-size:22px;font-weight:700;font-family:var(--mono);color:var(--green);}
+.result-sub{font-size:11.5px;color:var(--muted);}
+
+/* ─── FORMULA BOX ─── */
+.formula-box{
+  background:var(--card2);border-radius:11px;padding:13px;
+  font-family:var(--mono);font-size:12px;color:var(--muted);line-height:2;
+}
+
+/* ─── AMOUNTS ─── */
+.amt-chip{
+  padding:11px 0;text-align:center;border-radius:11px;
+  background:var(--card2);border:0.5px solid var(--border);
+  font-size:14px;font-weight:600;font-family:var(--mono);
+  cursor:pointer;transition:all 0.15s;color:var(--text);
+}
+.amt-chip:hover{border-color:rgba(59,130,246,0.4);}
+.amt-chip.sel{background:rgba(59,130,246,0.12);border-color:var(--blue);color:var(--blue);}
+.inp-wrap{position:relative;margin-top:11px;}
+.inp-pre{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:15px;font-family:var(--mono);}
+.inp{
+  width:100%;padding:12px 14px 12px 28px;border-radius:12px;
+  background:var(--card2);border:0.5px solid var(--border);
+  color:var(--text);font-size:15px;font-family:var(--mono);outline:none;
+  transition:border-color 0.15s;
+}
+.inp:focus{border-color:var(--border2);}
+.info-box{
+  margin-top:11px;padding:11px 13px;
+  background:rgba(59,130,246,0.05);border:0.5px solid var(--border);
+  border-radius:12px;
+}
+.info-row{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);padding:2px 0;}
+.info-row span{font-weight:600;font-family:var(--mono);}
+.info-row span.g{color:var(--green);}
+.info-row span.b{color:var(--blue);}
+.info-row span.a{color:var(--amber);}
+
+/* ─── LOCK ─── */
+.lock-item{display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:0.5px solid var(--border);}
+.lock-item:last-child{border-bottom:none;}
+.lock-left{}
+.lock-period{font-size:14.5px;font-weight:600;margin-bottom:3px;}
+.lock-reward{font-size:11px;color:var(--cyan);}
+.lock-btn{
+  padding:8px 18px;border-radius:9px;font-size:12px;font-weight:600;
+  background:rgba(59,130,246,0.1);color:var(--blue);
+  border:0.5px solid var(--border2);cursor:pointer;
+  font-family:var(--font);transition:all 0.15s;
+}
+.lock-btn:hover{background:rgba(59,130,246,0.2);}
+.lock-btn.active{background:var(--blue);color:#fff;border-color:transparent;}
+
+/* ─── BIG BTN ─── */
+.big-btn{
+  width:100%;padding:14px;
+  background:linear-gradient(135deg,var(--blue),var(--cyan));
+  color:#fff;border:none;border-radius:14px;
+  font-size:15px;font-weight:700;cursor:pointer;
+  font-family:var(--font);letter-spacing:0.3px;
+  box-shadow:0 4px 20px rgba(59,130,246,0.3);
+  transition:opacity 0.15s,transform 0.1s;
+}
+.big-btn:hover{opacity:0.92;}
+.big-btn:active{transform:scale(0.98);}
+.big-btn:disabled{opacity:0.35;cursor:not-allowed;transform:none;}
+
+/* ─── TEAM ─── */
+.team-item{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:0.5px solid var(--border);}
+.team-item:last-child{border-bottom:none;}
+.team-lv-badge{
+  width:34px;height:34px;border-radius:9px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;font-family:var(--mono);
+}
+.team-info{flex:1;}
+.team-name{font-size:13px;font-weight:500;}
+.team-count{font-size:11px;color:var(--muted);}
+.team-earn{font-size:13.5px;font-weight:700;font-family:var(--mono);color:var(--green);}
+
+/* ─── HISTORY ─── */
+.hist-item{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:11px 0;border-bottom:0.5px solid var(--border);
+}
+.hist-item:last-child{border-bottom:none;}
+.hi-l{display:flex;align-items:center;gap:10px;}
+.hi-icon{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;}
+.hi-title{font-size:13px;font-weight:500;}
+.hi-date{font-size:10.5px;color:var(--muted);}
+.hi-amt{font-size:13.5px;font-weight:700;font-family:var(--mono);}
+
+/* ─── AUTO BOT ─── */
+@keyframes pulse-glow{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0);}50%{box-shadow:0 0 0 8px rgba(245,158,11,0.18);}}
+@keyframes bot-float{0%,100%{transform:translateY(0);}50%{transform:translateY(-4px);}}
+@keyframes shine{0%{left:-100%;}100%{left:200%;}}
+@keyframes spin-slow{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+@keyframes count-up{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+
+.auto-bot-banner{
+  background:linear-gradient(135deg,#1a1400 0%,#2d1f00 40%,#1a1400 100%);
+  border:1.5px solid rgba(245,158,11,0.55);
+  border-radius:20px;padding:0;overflow:hidden;
+  position:relative;cursor:pointer;
+  animation:pulse-glow 2.5s ease-in-out infinite;
+  transition:transform 0.15s;
+}
+.auto-bot-banner:active{transform:scale(0.98);}
+.abot-shine{
+  position:absolute;top:0;left:-100%;width:60%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(245,158,11,0.12),transparent);
+  animation:shine 3s ease-in-out infinite;pointer-events:none;
+}
+.abot-top{
+  padding:16px 16px 12px;
+  display:flex;align-items:flex-start;gap:13px;
+}
+.abot-icon-wrap{
+  width:52px;height:52px;border-radius:14px;flex-shrink:0;
+  background:linear-gradient(135deg,#F59E0B,#D97706);
+  display:flex;align-items:center;justify-content:center;
+  font-size:26px;animation:bot-float 3s ease-in-out infinite;
+  box-shadow:0 4px 16px rgba(245,158,11,0.4);
+}
+.abot-badge-wrap{display:flex;align-items:center;gap:6px;margin-bottom:5px;}
+.abot-new-badge{
+  background:var(--red);color:#fff;
+  font-size:9px;font-weight:800;padding:2px 7px;border-radius:20px;letter-spacing:0.8px;
+}
+.abot-optional{
+  background:rgba(245,158,11,0.15);color:var(--amber);
+  font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px;letter-spacing:0.5px;
+  border:0.5px solid rgba(245,158,11,0.4);
+}
+.abot-title{font-size:15.5px;font-weight:700;color:#FCD34D;line-height:1.2;margin-bottom:3px;}
+.abot-sub{font-size:11.5px;color:rgba(252,211,77,0.7);line-height:1.5;}
+.abot-stats{
+  display:flex;border-top:1px solid rgba(245,158,11,0.2);
+  padding:10px 16px;gap:0;
+}
+.abot-stat{
+  flex:1;text-align:center;
+  border-right:0.5px solid rgba(245,158,11,0.15);
+}
+.abot-stat:last-child{border-right:none;}
+.abot-stat-val{font-size:15px;font-weight:700;font-family:var(--mono);color:var(--amber);}
+.abot-stat-label{font-size:9.5px;color:rgba(252,211,77,0.55);margin-top:1px;font-weight:500;}
+.abot-features{
+  display:grid;grid-template-columns:1fr 1fr;gap:7px;
+  padding:12px 16px;border-top:1px solid rgba(245,158,11,0.15);
+}
+.abot-feat{
+  display:flex;align-items:center;gap:7px;
+  padding:9px 10px;border-radius:10px;
+  background:rgba(245,158,11,0.07);border:0.5px solid rgba(245,158,11,0.18);
+}
+.abot-feat-icon{font-size:15px;}
+.abot-feat-text{font-size:11px;color:rgba(252,211,77,0.85);font-weight:500;line-height:1.3;}
+.abot-buy-row{
+  padding:12px 16px 14px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  border-top:1px solid rgba(245,158,11,0.2);
+}
+.abot-price{
+  display:flex;flex-direction:column;
+}
+.abot-price-val{font-size:24px;font-weight:800;font-family:var(--mono);color:var(--amber);}
+.abot-price-sub{font-size:10px;color:rgba(252,211,77,0.5);margin-top:1px;}
+.abot-buy-btn{
+  flex:1;padding:13px 0;border-radius:13px;
+  background:linear-gradient(135deg,#F59E0B,#D97706);
+  color:#1a0f00;border:none;font-size:14px;font-weight:800;
+  cursor:pointer;font-family:var(--font);
+  box-shadow:0 4px 20px rgba(245,158,11,0.45);
+  transition:all 0.15s;position:relative;overflow:hidden;
+}
+.abot-buy-btn::after{
+  content:'';position:absolute;top:0;left:-100%;width:60%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,0.25),transparent);
+  animation:shine 2s ease-in-out infinite;
+}
+.abot-buy-btn:active{transform:scale(0.97);}
+
+/* ACTIVE BOT CARD */
+.abot-active-card{
+  background:linear-gradient(135deg,#0a1f0a,#0f2b10,#0a1f0a);
+  border:1.5px solid rgba(16,185,129,0.4);
+  border-radius:20px;padding:16px;position:relative;overflow:hidden;
+}
+.abot-active-orb{
+  position:absolute;top:-30px;right:-30px;width:120px;height:120px;
+  border-radius:50%;background:radial-gradient(circle,rgba(16,185,129,0.15),transparent 70%);
+  pointer-events:none;
+}
+.abot-status-row{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.abot-live-dot{
+  width:10px;height:10px;border-radius:50%;background:var(--green);flex-shrink:0;
+  box-shadow:0 0 0 0 rgba(16,185,129,0.4);
+  animation:pulse-glow 1.5s ease-in-out infinite;
+}
+.abot-status-title{font-size:14.5px;font-weight:700;color:#6EE7B7;}
+.abot-status-sub{font-size:11px;color:rgba(110,231,183,0.6);}
+.abot-log{
+  background:rgba(0,0,0,0.3);border-radius:10px;padding:10px;
+  font-family:var(--mono);font-size:11px;color:rgba(110,231,183,0.7);
+  line-height:1.9;max-height:120px;overflow-y:auto;
+  border:0.5px solid rgba(16,185,129,0.2);
+}
+.abot-log-line{display:flex;gap:8px;}
+.abot-log-time{color:rgba(110,231,183,0.4);flex-shrink:0;}
+.abot-log-text{color:rgba(110,231,183,0.8);}
+.abot-log-earn{color:var(--green);font-weight:600;}
+.abot-toggle-row{display:flex;align-items:center;justify-content:space-between;margin-top:12px;}
+.abot-toggle-label{font-size:13px;font-weight:500;color:#6EE7B7;}
+.toggle-switch{
+  position:relative;width:46px;height:25px;cursor:pointer;
+}
+.toggle-switch input{opacity:0;width:0;height:0;}
+.toggle-track{
+  position:absolute;top:0;left:0;right:0;bottom:0;
+  background:var(--card2);border-radius:25px;transition:0.3s;
+  border:0.5px solid var(--border);
+}
+.toggle-track::before{
+  content:'';position:absolute;height:19px;width:19px;
+  left:3px;bottom:3px;background:#fff;border-radius:50%;
+  transition:0.3s;box-shadow:0 1px 4px rgba(0,0,0,0.3);
+}
+input:checked+.toggle-track{background:var(--green);border-color:var(--green);}
+input:checked+.toggle-track::before{transform:translateX(21px);}
+
+/* HOME BANNER - small teaser */
+.abot-home-teaser{
+  background:linear-gradient(135deg,#1a1400,#2a1c00);
+  border:1px solid rgba(245,158,11,0.4);
+  border-radius:14px;padding:13px 15px;
+  display:flex;align-items:center;gap:12px;cursor:pointer;
+  transition:all 0.15s;position:relative;overflow:hidden;
+}
+.abot-home-teaser:hover{border-color:rgba(245,158,11,0.7);}
+.abot-home-teaser-shine{
+  position:absolute;top:0;left:-100%;width:50%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(245,158,11,0.1),transparent);
+  animation:shine 4s ease-in-out infinite;pointer-events:none;
+}
+.abot-pulse-icon{
+  width:40px;height:40px;border-radius:12px;flex-shrink:0;
+  background:linear-gradient(135deg,#F59E0B,#D97706);
+  display:flex;align-items:center;justify-content:center;font-size:20px;
+  animation:bot-float 3s ease-in-out infinite;
+  box-shadow:0 3px 12px rgba(245,158,11,0.35);
+}
+.abot-teaser-content{flex:1;}
+.abot-teaser-title{font-size:13px;font-weight:700;color:#FCD34D;margin-bottom:2px;}
+.abot-teaser-sub{font-size:11px;color:rgba(252,211,77,0.6);}
+.abot-teaser-arrow{
+  font-size:18px;color:var(--amber);font-weight:700;
+  animation:bot-float 2s ease-in-out infinite;
+}
+
+/* ─── PROFILE ─── */
+.profile-header{
+  background:linear-gradient(135deg,#0d1e3d,#152a4a,#0d1e3d);
+  border:0.5px solid var(--border2);border-radius:20px;
+  padding:22px;display:flex;align-items:center;gap:16px;
+  position:relative;overflow:hidden;
+}
+.profile-avatar{
+  width:64px;height:64px;border-radius:50%;
+  background:linear-gradient(135deg,#1D4ED8,#0891B2);
+  display:flex;align-items:center;justify-content:center;
+  font-size:24px;font-weight:700;color:#fff;
+  border:2px solid var(--border2);flex-shrink:0;
+}
+.profile-name{font-size:18px;font-weight:700;margin-bottom:4px;}
+.profile-id{font-size:11px;color:var(--muted);font-family:var(--mono);}
+.profile-chip{
+  display:inline-block;margin-top:8px;
+  background:rgba(59,130,246,0.12);border:0.5px solid var(--border2);
+  color:var(--blue);font-size:10px;font-weight:700;
+  padding:4px 11px;border-radius:20px;letter-spacing:0.5px;
+}
+.menu-item{
+  display:flex;align-items:center;gap:13px;padding:14px 0;
+  border-bottom:0.5px solid var(--border);cursor:pointer;
+  transition:background 0.12s;
+}
+.menu-item:last-child{border-bottom:none;}
+.menu-item:hover{opacity:0.8;}
+.menu-icon{
+  width:36px;height:36px;border-radius:10px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:17px;flex-shrink:0;
+}
+.menu-label{font-size:14px;font-weight:500;flex:1;}
+.menu-arrow{color:var(--dim);font-size:16px;}
+
+/* ─── TOAST ─── */
+.toast{
+  position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(80px);
+  background:rgba(19,31,53,0.97);border:0.5px solid var(--border2);
+  color:var(--text);font-size:13px;font-weight:500;
+  padding:11px 22px;border-radius:30px;z-index:9999;
+  transition:transform 0.3s cubic-bezier(0.34,1.56,0.64,1),opacity 0.3s;
+  opacity:0;white-space:nowrap;
+  box-shadow:0 10px 40px rgba(0,0,0,0.6);
+  backdrop-filter:blur(10px);
+}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1;}
+
+/* ─── POOL BANNER ─── */
+.pool-banner{
+  background:linear-gradient(135deg,rgba(245,158,11,0.12),rgba(251,191,36,0.06));
+  border:0.5px solid rgba(245,158,11,0.35);
+  border-radius:15px;padding:14px;
+  display:flex;align-items:center;gap:13px;
+}
+.pool-icon{font-size:28px;}
+.pool-title{font-size:13.5px;font-weight:600;color:var(--amber);margin-bottom:3px;}
+.pool-sub{font-size:11.5px;color:var(--muted);}
+
+/* ─── LIVE TICKER ─── */
+.ticker{
+  display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;
+  -ms-overflow-style:none;scrollbar-width:none;
+}
+.ticker::-webkit-scrollbar{display:none;}
+.tick-item{
+  flex-shrink:0;padding:7px 13px;border-radius:9px;
+  background:var(--card2);border:0.5px solid var(--border);
+  display:flex;align-items:center;gap:7px;
+}
+.tick-label{font-size:10.5px;color:var(--muted);font-weight:500;}
+.tick-val{font-size:12px;font-weight:700;font-family:var(--mono);}
+.tick-up{color:var(--green);}
+.tick-dn{color:var(--red);}
+.test-strip{background:rgba(245,158,11,.12);color:#FCD34D;font-size:10.5px;font-weight:600;text-align:center;padding:5px 10px;border-bottom:.5px solid rgba(245,158,11,.3);flex-shrink:0;letter-spacing:.3px}
+#auth-screen{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto;background:linear-gradient(180deg,#0B1020,#0F1B33 50%,#070B16)}
+.auth-card{width:100%;max-width:400px;background:var(--card);border:.5px solid var(--border2);border-radius:22px;padding:22px}
+.auth-tabs{display:flex;background:var(--card2);border-radius:12px;padding:4px;margin:16px 0}
+.auth-tabs div{flex:1;text-align:center;padding:9px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.auth-tabs div.on{background:var(--blue);color:#fff}
+.auth-in{width:100%;padding:12px 14px;margin-bottom:10px;border-radius:12px;background:var(--card2);border:.5px solid var(--border);color:var(--text);font-size:14px;font-family:var(--font);outline:none}
+.auth-in:focus{border-color:var(--border2)}
+#auth-err{color:var(--red);font-size:12px;min-height:16px;margin-bottom:8px}
+.bottom-nav{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+.nav-item,.bottom-nav,button,.menu-item,.amt-chip,.opt-btn,.lock-btn,.sub-back,.row{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.sub-hdr{display:flex;align-items:center;gap:10px}
+.sub-back{width:36px;height:36px;border-radius:10px;background:var(--card);border:.5px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:20px}
+.sub-title{font-size:17px;font-weight:700}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:.5px solid var(--border);font-size:13.5px}
+.row:last-child{border-bottom:none}
+.row b{font-family:var(--mono);font-size:12.5px;word-break:break-all;text-align:right}
+select.auth-in{appearance:none;-webkit-appearance:none}
+textarea.auth-in{min-height:90px;resize:vertical}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="logo">
+      <div class="logo-mark">AI</div>
+      <div>
+        <div class="logo-title">AD<b>CE</b></div>
+        <div class="logo-sub">DECISIONS THAT PAY</div>
+      </div>
+    </div>
+    <div class="hdr-right">
+      <div class="icon-btn" onclick="switchPage('notifs')">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#6B7FA8" stroke-width="2">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        </svg>
+        <div class="badge-dot"></div>
+      </div>
+      <div class="avatar" id="user-avatar" onclick="switchPage('profile')">RK</div>
+    </div>
+  </div>
+
+  <div class="test-strip">TEST MODE · no real payments or payouts</div>
+  <!-- CONTENT -->
+  <div class="content" id="main-content">
+
+    <!-- ══ HOME ══ -->
+    <div class="page active" id="pg-home">
+
+      <!-- LIVE TICKER -->
+      <div class="ticker" style="padding:14px 16px 0;">
+        <div class="tick-item"><span class="tick-label">Pool Prize</span><span class="tick-val tick-up">$1,240</span></div>
+        <div class="tick-item"><span class="tick-label">Active Users</span><span class="tick-val tick-up">8,432</span></div>
+        <div class="tick-item"><span class="tick-label">Avg Score</span><span class="tick-val" style="color:var(--blue)">71.4</span></div>
+        <div class="tick-item"><span class="tick-label">Your Rank</span><span class="tick-val" style="color:var(--amber)">#—</span></div>
+        <div class="tick-item"><span class="tick-label">Decisions Today</span><span class="tick-val tick-up">47,821</span></div>
+      </div>
+
+      <!-- WALLET HERO -->
+      <div style="padding:14px 16px 0;">
+        <div class="wallet-hero">
+          <div class="wh-orb1"></div>
+          <div class="wh-orb2"></div>
+          <div class="wh-top">
+            <div>
+              <div class="wh-amount-label">TOTAL BALANCE</div>
+              <div class="wh-amount"><sup>$</sup><span id="hm-balance">342.80</span></div>
+            </div>
+            <div class="wh-chip" id="hm-cycle">CYCLE 3 ACTIVE</div>
+          </div>
+          <!-- 2x CAP PROGRESS -->
+          <div class="prog-row">
+            <span>Progress to 2× Cap</span>
+            <span style="color:var(--blue);font-family:var(--mono);font-weight:700" id="cap-pct">68%</span>
+          </div>
+          <div class="prog-bar"><div class="prog-fill" id="cap-fill" style="width:68%"></div></div>
+          <div class="prog-row" style="margin-top:5px;">
+            <span>Invested: <b style="color:var(--text);font-family:var(--mono)" id="hm-inv">$250</b></span>
+            <span>Cap: <b style="color:var(--green);font-family:var(--mono)" id="hm-cap">$500</b></span>
+          </div>
+          <div class="wh-actions">
+            <button class="wh-btn primary" onclick="switchPage('recharge')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Top Up
+            </button>
+            <button class="wh-btn secondary" onclick="switchPage('withdraw')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2.5"><polyline points="8 17 12 21 16 17"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+              Withdraw
+            </button>
+            <button class="wh-btn secondary" onclick="switchPage('lock')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              Lock
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div style="padding:0 16px;display:flex;flex-direction:column;gap:14px;">
+
+        <!-- STATS -->
+        <div class="two-col">
+          <div class="card card-sm">
+            <div class="c-label">Today Earned</div>
+            <div class="c-val green" id="hm-today">$12.40</div>
+            <div class="c-sub">Today's decision rewards</div>
+          </div>
+          <div class="card card-sm">
+            <div class="c-label">Tasks Done</div>
+            <div class="c-val blue" id="hm-tasks">7 / 10</div>
+            <div class="c-sub" id="hm-tasks-rem">3 remaining</div>
+          </div>
+        </div>
+
+        <!-- POOL BANNER -->
+        <div class="pool-banner">
+          <div class="pool-icon">🏆</div>
+          <div>
+            <div class="pool-title">Daily Pool — $1,240 Prize</div>
+            <div class="pool-sub">Complete your daily decisions · Results at midnight</div>
+          </div>
+        </div>
+
+        <!-- AUTO BOT TEASER -->
+        <div class="abot-home-teaser" onclick="switchPage('autobot')" id="abot-home-teaser">
+          <div class="abot-home-teaser-shine"></div>
+          <div class="abot-pulse-icon">🤖</div>
+          <div class="abot-teaser-content">
+            <div class="abot-teaser-title">Auto Decision Bot — $25 One Time</div>
+            <div class="abot-teaser-sub" id="abot-teaser-sub">AI submits tasks for you · Earn automatically · Never miss a day</div>
+          </div>
+          <div class="abot-teaser-arrow">›</div>
+        </div>
+
+        <!-- AI SCORE -->
+        <div class="card">
+          <div class="sec-hdr">
+            <span class="sec-title">AI Performance Score</span>
+            <span class="sec-link" onclick="switchPage('insights')">Details →</span>
+          </div>
+          <div class="ai-score-row">
+            <div class="score-ring">
+              <svg width="84" height="84" viewBox="0 0 84 84">
+                <circle cx="42" cy="42" r="32" stroke="#0d1726" stroke-width="9" fill="none"/>
+                <circle cx="42" cy="42" r="32" stroke="url(#sg1)" stroke-width="9" fill="none"
+                  stroke-linecap="round"
+                  stroke-dasharray="201.1"
+                  stroke-dashoffset="64"
+                  id="score-arc"/>
+                <defs>
+                  <linearGradient id="sg1" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#3B82F6"/>
+                    <stop offset="100%" stop-color="#06B6D4"/>
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div class="score-num" id="total-score">78</div>
+            </div>
+            <div class="score-items">
+              <div class="si-row">
+                <span class="si-label">Accuracy</span>
+                <div class="si-right">
+                  <div class="si-bar"><div class="si-fill" style="width:82%;background:var(--blue)" id="bar-acc"></div></div>
+                  <span class="si-val" style="color:var(--blue)" id="val-acc">82</span>
+                </div>
+              </div>
+              <div class="si-row">
+                <span class="si-label">Confidence</span>
+                <div class="si-right">
+                  <div class="si-bar"><div class="si-fill" style="width:74%;background:var(--cyan)" id="bar-conf"></div></div>
+                  <span class="si-val" style="color:var(--cyan)" id="val-conf">74</span>
+                </div>
+              </div>
+              <div class="si-row">
+                <span class="si-label">Participation</span>
+                <div class="si-right">
+                  <div class="si-bar"><div class="si-fill" style="width:78%;background:var(--green)" id="bar-part"></div></div>
+                  <span class="si-val" style="color:var(--green)" id="val-part">78</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RECENT EARNINGS -->
+        <div class="card">
+          <div class="sec-hdr">
+            <span class="sec-title">Recent Earnings</span>
+            <span class="sec-link" onclick="switchPage('history')">View All →</span>
+          </div>
+          <div class="earn-item">
+            <div class="ei-left">
+              <div class="ei-icon" style="background:rgba(16,185,129,0.12)">✅</div>
+              <div><div class="ei-title">Decision Task #7</div><div class="ei-sub">Accuracy 91% · Today 2:30 PM</div></div>
+            </div>
+            <div class="ei-amt" style="color:var(--green)">+$2.14</div>
+          </div>
+          <div class="earn-item">
+            <div class="ei-left">
+              <div class="ei-icon" style="background:rgba(59,130,246,0.12)">🎯</div>
+              <div><div class="ei-title">Daily Pool Reward</div><div class="ei-sub">Top 15% · Today</div></div>
+            </div>
+            <div class="ei-amt" style="color:var(--blue)">+$5.00</div>
+          </div>
+          <div class="earn-item">
+            <div class="ei-left">
+              <div class="ei-icon" style="background:rgba(245,158,11,0.12)">👥</div>
+              <div><div class="ei-title">Team Income L1</div><div class="ei-sub">3 active members · Yesterday</div></div>
+            </div>
+            <div class="ei-amt" style="color:var(--amber)">+$1.80</div>
+          </div>
+          <div class="earn-item">
+            <div class="ei-left">
+              <div class="ei-icon" style="background:rgba(139,92,246,0.12)">🔒</div>
+              <div><div class="ei-title">Lock Bonus (15d)</div><div class="ei-sub">$100 locked · Yesterday</div></div>
+            </div>
+            <div class="ei-amt" style="color:var(--purple)">+$3.46</div>
+          </div>
+        </div>
+
+      </div><!-- /pad -->
+    </div>
+
+    <!-- ══ DECISIONS ══ -->
+    <div class="page" id="pg-decisions">
+      <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px;">
+
+        <!-- progress bar -->
+        <div class="card card-sm">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <div>
+              <div class="c-label">Today's Decisions</div>
+              <div style="font-size:22px;font-weight:700;font-family:var(--mono)">
+                <span id="dec-done">7</span><span style="color:var(--muted);font-size:14px"> / <span id="dec-total">10</span></span>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <div class="c-label">Est. Remaining Earn</div>
+              <div style="font-size:17px;font-weight:700;font-family:var(--mono);color:var(--green)">~$<span id="est-earn">3.60</span></div>
+            </div>
+          </div>
+          <div class="prog-bar" style="height:5px;"><div class="prog-fill" id="dec-prog-fill" style="width:70%"></div></div>
+          <div class="task-counter" id="dec-dots"></div>
+        </div>
+
+        <!-- TASK CARD -->
+        <div class="task-wrap" id="task-card">
+          <div class="task-hdr">
+            <span class="task-hdr-title" id="task-num-label">Decision #8 of 10</span>
+            <span class="chip chip-blue" id="task-cat">MARKET</span>
+          </div>
+          <div class="task-body">
+            <div class="task-q" id="task-question">Based on recent tech sector trends, which outcome do you predict for AI chip demand in Q3 2025?</div>
+            <div class="task-opts" id="task-opts"></div>
+            <div class="conf-wrap">
+              <div class="conf-lbl">Confidence Level <span id="conf-disp">70%</span></div>
+              <input type="range" class="slider" min="10" max="100" step="5" value="70" id="conf-range"
+                oninput="document.getElementById('conf-disp').textContent=this.value+'%'">
+            </div>
+            <button class="big-btn" id="dec-submit-btn" style="margin-top:14px;" disabled onclick="submitDecision()">
+              Submit Decision
+            </button>
+            <div id="result-area" style="display:none;"></div>
+          </div>
+        </div>
+
+        <!-- FORMULA -->
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:11px;">AI Reward Formula</div>
+          <div class="formula-box">
+            <span style="color:var(--cyan)">Reward</span> = Base × <span style="color:var(--blue)">Accuracy</span> × <span style="color:var(--green)">Confidence</span> × <span style="color:var(--amber)">Participation</span><br>
+            <span style="color:var(--dim)">────────────────────────────────────</span><br>
+            Base &nbsp;&nbsp; = <span style="color:var(--text)">Investment ÷ Tasks × 0.02</span><br>
+            Max &nbsp;&nbsp; = <span style="color:var(--green)">2× Investment (hard cap)</span>
+          </div>
+        </div>
+
+        <!-- PAST DECISIONS -->
+        <div class="card">
+          <div class="sec-hdr"><span class="sec-title">Today's Completed</span></div>
+          <div id="past-decisions"></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ RECHARGE ══ -->
+    <div class="page" id="pg-recharge">
+      <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px;">
+
+        <div class="two-col">
+          <div class="card card-sm">
+            <div class="c-label">Current Balance</div>
+            <div class="c-val blue" id="rc-bal">$342.80</div>
+          </div>
+          <div class="card card-sm">
+            <div class="c-label">Active Cycle</div>
+            <div class="c-val amber" id="rc-cycle">Cycle 3</div><div class="c-sub" id="rc-inv">$250 invested</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:13px;">Select Amount</div>
+          <div class="three-col" id="amt-grid">
+            <div class="amt-chip" onclick="selectAmt(this,10)">$10</div>
+            <div class="amt-chip" onclick="selectAmt(this,25)">$25</div>
+            <div class="amt-chip" onclick="selectAmt(this,50)">$50</div>
+            <div class="amt-chip" onclick="selectAmt(this,100)">$100</div>
+            <div class="amt-chip sel" onclick="selectAmt(this,250)">$250</div>
+            <div class="amt-chip" onclick="selectAmt(this,500)">$500</div>
+          </div>
+          <div class="two-col" style="margin-top:8px;">
+            <div class="amt-chip" onclick="selectAmt(this,1000)">$1,000</div>
+            <div class="amt-chip" onclick="selectAmt(this,2500)">$2,500</div>
+          </div>
+          <div class="inp-wrap">
+            <span class="inp-pre">$</span>
+            <input type="number" class="inp" placeholder="Custom (min $5, max $5000)" id="custom-inp" min="5" max="5000"
+              oninput="onCustomAmt(this.value)">
+          </div>
+          <div class="info-box" id="amt-info">
+            <div class="info-row">Selected: <span class="b" id="sel-amt">$250</span></div>
+            <div class="info-row">2× Cap (max earn): <span class="g" id="sel-cap">$500</span></div>
+            <div class="info-row">Daily Decisions: <span class="a" id="sel-tasks">20 decisions/day</span></div>
+            <div class="info-row">Est. Daily Earn: <span style="color:var(--cyan);font-weight:600;font-family:var(--mono)" id="sel-est-daily">~$2.80/day avg</span></div>
+            <div class="info-row">Lock Bonus: <span id="sel-lock-bonus" style="color:var(--muted)">Not selected</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:4px;">Lock Period <span style="color:var(--muted);font-size:10.5px;font-weight:400;margin-left:6px;">Optional — earn extra</span></div>
+          <div id="lock-options">
+            <div class="lock-item">
+              <div class="lock-left"><div class="lock-period">7 Days</div><div class="lock-reward">▲ +5% bonus rewards</div></div>
+              <button class="lock-btn" onclick="toggleLock(this,'7','5')">Select</button>
+            </div>
+            <div class="lock-item">
+              <div class="lock-left"><div class="lock-period">15 Days</div><div class="lock-reward">▲ +12% bonus rewards</div></div>
+              <button class="lock-btn" onclick="toggleLock(this,'15','12')">Select</button>
+            </div>
+            <div class="lock-item">
+              <div class="lock-left"><div class="lock-period">30 Days</div><div class="lock-reward">▲ +25% bonus rewards</div></div>
+              <button class="lock-btn" onclick="toggleLock(this,'30','25')">Select</button>
+            </div>
+            <div class="lock-item">
+              <div class="lock-left"><div class="lock-period">60 Days</div><div class="lock-reward">▲ +50% bonus rewards</div></div>
+              <button class="lock-btn" onclick="toggleLock(this,'60','50')">Select</button>
+            </div>
+          </div>
+        </div>
+
+        <button class="big-btn" onclick="doTopUp()">Confirm Top Up →</button>
+        <div style="text-align:center;font-size:11px;color:var(--muted);padding-bottom:4px;">
+          Payment via USDT TRC20 · Principal locked until cycle end
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ WITHDRAW ══ -->
+    <div class="page" id="pg-withdraw">
+      <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px;">
+
+        <div class="two-col">
+          <div class="card card-sm">
+            <div class="c-label">Profit Available</div>
+            <div class="c-val green" id="wd-profit">$92.80</div>
+            <div class="c-sub">Withdraw anytime</div>
+          </div>
+          <div class="card card-sm">
+            <div class="c-label">Principal</div>
+            <div class="c-val blue" id="wd-principal">$250.00</div>
+            <div class="c-sub" style="color:var(--green);">✓ Unlocked</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:12px;">Quick Select</div>
+          <div class="three-col">
+            <div class="amt-chip" onclick="setWdAmt('92.80')">All Profit</div>
+            <div class="amt-chip" onclick="setWdAmt('50')">$50</div>
+            <div class="amt-chip" onclick="setWdAmt('25')">$25</div>
+          </div>
+          <div class="inp-wrap" style="margin-top:11px;">
+            <span class="inp-pre">$</span>
+            <input type="number" class="inp" placeholder="Enter amount (min $5)" id="wd-amt">
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:12px;">Withdraw To</div>
+          <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <div class="amt-chip sel" style="flex:1;font-size:12px;">💎 USDT TRC20</div>
+            <div class="amt-chip" style="flex:1;font-size:12px;cursor:pointer;" onclick="switchPage('wallet')">+ Add Wallet</div>
+          </div>
+          <div style="padding:11px;background:var(--card2);border-radius:11px;border:0.5px solid var(--border);">
+            <div style="font-size:10.5px;color:var(--muted);margin-bottom:4px;">Connected Wallet</div>
+            <div style="font-size:11px;font-family:var(--mono);color:var(--text2);word-break:break-all;line-height:1.6;"><span id="wd-wallet">TRx4K9mPQbV7N2jWr8sX1fELpCd3YeAo</span></div>
+            <div style="font-size:10px;color:var(--green);margin-top:5px;"><span id="wd-wallet-note">✓ Verified</span></div>
+          </div>
+        </div>
+
+        <div class="card" style="background:rgba(16,185,129,0.04);border-color:rgba(16,185,129,0.2);">
+          <div style="font-size:12px;color:var(--muted);line-height:1.8;">
+            <b style="color:var(--green);">Withdrawal Rules:</b><br>
+            • Profit: Withdraw anytime (min $5)<br>
+            • Principal: Free if cycle is complete<br>
+            • Processing time: 1–24 hours<br>
+            • No withdrawal fees
+          </div>
+        </div>
+
+        <button class="big-btn" onclick="doWithdraw()">Withdraw Now →</button>
+
+      </div>
+    </div>
+
+    <!-- ══ LOCK ══ -->
+    <div class="page" id="pg-lock">
+      <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px;">
+
+        <div class="card" style="background:linear-gradient(135deg,rgba(139,92,246,0.1),rgba(59,130,246,0.05));border-color:rgba(139,92,246,0.25);">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span style="font-size:28px;">🔒</span>
+            <div>
+              <div style="font-size:14px;font-weight:600;color:var(--purple);margin-bottom:3px;">Active Lock</div>
+              <div style="font-size:13px;font-weight:700;font-family:var(--mono);"><span id="lk-title">$100 · 15 Days</span></div>
+              <div style="font-size:11px;color:var(--muted);"><span id="lk-unlock">Unlocks: 20 April 2026</span></div>
+            </div>
+          </div>
+          <div style="margin-top:13px;">
+            <div class="prog-row">
+              <span>Lock Progress</span>
+              <span style="color:var(--purple);font-family:var(--mono);font-weight:600">5 / 15 days</span>
+            </div>
+            <div class="prog-bar"><div class="prog-fill" style="width:33%;background:linear-gradient(90deg,var(--purple),var(--blue))"></div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:12px;">Lock Benefits</div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;align-items:center;gap:11px;padding:11px;background:var(--card2);border-radius:11px;border:0.5px solid var(--border);">
+              <span style="font-size:20px;">📈</span>
+              <div><div style="font-size:13px;font-weight:500;">Extra Reward Multiplier</div><div style="font-size:11px;color:var(--muted);">Lock longer = earn more per decision</div></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:11px;padding:11px;background:var(--card2);border-radius:11px;border:0.5px solid var(--border);">
+              <span style="font-size:20px;">⭐</span>
+              <div><div style="font-size:13px;font-weight:500;">Priority AI Scoring</div><div style="font-size:11px;color:var(--muted);">Locked users get higher base score</div></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:11px;padding:11px;background:var(--card2);border-radius:11px;border:0.5px solid var(--border);">
+              <span style="font-size:20px;">🏆</span>
+              <div><div style="font-size:13px;font-weight:500;">Pool Entry Bonus</div><div style="font-size:11px;color:var(--muted);">Locked users get pool points bonus</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:12px;">Lock Periods</div>
+          <div style="display:flex;flex-direction:column;gap:0;">
+            <div class="lock-item"><div class="lock-left"><div class="lock-period">7 Days</div><div class="lock-reward">+5% extra rewards</div></div><span class="chip chip-blue">+5%</span></div>
+            <div class="lock-item"><div class="lock-left"><div class="lock-period">15 Days</div><div class="lock-reward">+12% extra rewards</div></div><span class="chip chip-cyan">+12%</span></div>
+            <div class="lock-item"><div class="lock-left"><div class="lock-period">30 Days</div><div class="lock-reward">+25% extra rewards</div></div><span class="chip chip-green">+25%</span></div>
+            <div class="lock-item"><div class="lock-left"><div class="lock-period">60 Days</div><div class="lock-reward">+50% extra rewards</div></div><span class="chip chip-amber">+50%</span></div>
+          </div>
+          <div style="margin-top:11px;font-size:12px;color:var(--muted);line-height:1.7;background:rgba(59,130,246,0.04);padding:10px;border-radius:10px;">
+            💡 <b style="color:var(--blue)">Rule:</b> Profit can be withdrawn anytime. Principal is locked until the lock period ends.
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ TEAM ══ -->
+    <div class="page" id="pg-team">
+      <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px;">
+
+        <div class="two-col">
+          <div class="card card-sm">
+            <div class="c-label">Total Members</div>
+            <div class="c-val blue" id="tm-members">47</div>
+            <div class="c-sub">Across 10 levels</div>
+          </div>
+          <div class="card card-sm">
+            <div class="c-label">Team Earned</div>
+            <div class="c-val green" id="tm-earned">$28.40</div>
+            <div class="c-sub">This cycle</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-size:12px;color:var(--muted);line-height:1.8;background:rgba(59,130,246,0.05);padding:12px;border-radius:11px;border:0.5px solid var(--border);">
+            <b style="color:var(--blue);">Team Income Rule:</b> Income is based on actual earnings of your team, not just joining. Inactive members = zero team income. 100% transparent.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-hdr"><span class="sec-title">10 Levels</span><span class="chip chip-green">BASED ON EARNINGS</span></div>
+          <div id="team-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:12px;">Refer & Earn</div>
+          <div style="padding:13px;background:var(--card2);border-radius:12px;border:0.5px solid var(--border);margin-bottom:11px;">
+            <div style="font-size:10.5px;color:var(--muted);margin-bottom:5px;">Your Referral Link</div>
+            <div style="font-size:12px;font-family:var(--mono);color:var(--blue);word-break:break-all;">https://t.me/ADCE_DecisionBot?start=<span id="ref-code">RK7420</span></div>
+          </div>
+          <button class="big-btn" onclick="showToast('🔗 Referral link copied!')">Copy Referral Link</button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ HISTORY ══ -->
+    <div class="page" id="pg-history">
+      <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px;">
+
+        <div class="two-col">
+          <div class="card card-sm">
+            <div class="c-label">Total Earned</div>
+            <div class="c-val green" id="hs-earn">$92.80</div>
+          </div>
+          <div class="card card-sm">
+            <div class="c-label">Total Decisions</div>
+            <div class="c-val blue" id="hs-dec">134</div>
+          </div>
+        </div>
+
+        <!-- Filter chips -->
+        <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;" id="hist-filters">
+          <div class="chip chip-blue" style="cursor:pointer;white-space:nowrap;" onclick="filterHist('all',this)">All</div>
+          <div class="chip" style="cursor:pointer;white-space:nowrap;background:var(--card2);color:var(--muted);border:0.5px solid var(--border);" onclick="filterHist('decision',this)">Decisions</div>
+          <div class="chip" style="cursor:pointer;white-space:nowrap;background:var(--card2);color:var(--muted);border:0.5px solid var(--border);" onclick="filterHist('pool',this)">Pool</div>
+          <div class="chip" style="cursor:pointer;white-space:nowrap;background:var(--card2);color:var(--muted);border:0.5px solid var(--border);" onclick="filterHist('team',this)">Team</div>
+          <div class="chip" style="cursor:pointer;white-space:nowrap;background:var(--card2);color:var(--muted);border:0.5px solid var(--border);" onclick="filterHist('lock',this)">Lock</div>
+        </div>
+
+        <div class="card">
+          <div id="hist-list"></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ INSIGHTS ══ -->
+    <div class="page" id="pg-insights">
+      <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px;">
+
+        <div class="card" style="background:linear-gradient(135deg,rgba(6,182,212,0.08),rgba(59,130,246,0.04));border-color:rgba(6,182,212,0.25);">
+          <div style="display:flex;align-items:center;gap:13px;">
+            <span style="font-size:30px;">🤖</span>
+            <div>
+              <div style="font-size:13px;font-weight:600;color:var(--cyan);">AI Analysis — Today</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.6;">Your accuracy improved 6% from yesterday. Strong performance in market prediction tasks. Confidence calibration is excellent.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:12px;">Score Breakdown</div>
+          <div id="insights-scores"></div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:12px;">7-Day Trend</div>
+          <div id="trend-chart" style="height:120px;display:flex;align-items:flex-end;gap:6px;padding:0 4px;"></div>
+          <div style="display:flex;justify-content:space-between;margin-top:8px;">
+            <span style="font-size:10px;color:var(--muted)">6 days ago</span>
+            <span style="font-size:10px;color:var(--muted)">Today</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title" style="margin-bottom:12px;">Category Performance</div>
+          <div id="cat-perf"></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ PROFILE ══ -->
+    <div class="page" id="pg-profile">
+      <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px;">
+
+        <div class="profile-header">
+          <div style="position:absolute;top:-50px;right:-50px;width:140px;height:140px;border-radius:50%;background:radial-gradient(circle,rgba(59,130,246,0.2) 0%,transparent 70%);pointer-events:none;"></div>
+          <div class="profile-avatar">RK</div>
+          <div>
+            <div class="profile-name" id="profile-name">Rahul Kumar</div>
+            <div class="profile-id">ID: <span id="profile-uid">ADCE-7420-RK</span></div>
+            <div class="profile-id" style="margin-top:2px;">Joined: <span id="profile-joined">Jan 2025</span></div>
+            <div class="profile-chip">ACTIVE MEMBER</div>
+          </div>
+        </div>
+
+        <div class="three-col">
+          <div class="card card-sm" style="text-align:center;">
+            <div class="c-label" style="text-align:center;">Cycles</div>
+            <div style="font-size:20px;font-weight:700;font-family:var(--mono);color:var(--blue)" id="pf-cycles">3</div>
+          </div>
+          <div class="card card-sm" style="text-align:center;">
+            <div class="c-label" style="text-align:center;">Total Earn</div>
+            <div style="font-size:20px;font-weight:700;font-family:var(--mono);color:var(--green)" id="pf-earn">$340</div>
+          </div>
+          <div class="card card-sm" style="text-align:center;">
+            <div class="c-label" style="text-align:center;">Team</div>
+            <div style="font-size:20px;font-weight:700;font-family:var(--mono);color:var(--amber)" id="pf-team">47</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class=\"menu-item\" onclick=\"switchPage('settings')\"><div class=\"menu-icon\" style=\"background:rgba(59,130,246,0.1);\">⚙️</div><div class=\"menu-label\">Settings</div><span class=\"menu-arrow\">›</span></div>
+          <div class="menu-item" onclick="switchPage('kyc')">
+            <div class="menu-icon" style="background:rgba(59,130,246,0.1);">🪪</div>
+            <div class="menu-label">KYC Verification</div>
+            <span class="chip chip-green" style="margin-right:4px;">Verified</span>
+            <span class="menu-arrow">›</span>
+          </div>
+          <div class="menu-item" onclick="switchPage('wallet')">
+            <div class="menu-icon" style="background:rgba(16,185,129,0.1);">💎</div>
+            <div class="menu-label">Wallet Settings</div>
+            <span class="menu-arrow">›</span>
+          </div>
+          <div class="menu-item" onclick="switchPage('security')">
+            <div class="menu-icon" style="background:rgba(245,158,11,0.1);">🔐</div>
+            <div class="menu-label">Security & 2FA</div>
+            <span class="menu-arrow">›</span>
+          </div>
+          <div class="menu-item" onclick="switchPage('notifs')">
+            <div class="menu-icon" style="background:rgba(139,92,246,0.1);">🔔</div>
+            <div class="menu-label">Notifications</div>
+            <span class="menu-arrow">›</span>
+          </div>
+          <div class="menu-item" onclick="switchPage('support')">
+            <div class="menu-icon" style="background:rgba(6,182,212,0.1);">💬</div>
+            <div class="menu-label">Support</div>
+            <span class="menu-arrow">›</span>
+          </div>
+          <div class="menu-item" onclick="logout()">
+            <div class="menu-icon" style="background:rgba(239,68,68,0.1);">🚪</div>
+            <div class="menu-label" style="color:var(--red);">Logout</div>
+            <span class="menu-arrow" style="color:var(--red);">›</span>
+          </div>
+        </div>
+
+        <div style="text-align:center;font-size:10.5px;color:var(--dim);padding-bottom:4px;">
+          ADCE v2.0 · AI Decision Crowdsourcing Engine<br>Support: +44 (UK) · @ADCE_DecisionBot
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ AUTO BOT ══ -->
+    <div class="page" id="pg-autobot">
+      <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px;">
+
+        <!-- ACTIVE STATE (shown after purchase) -->
+        <div id="abot-active-section" style="display:none;">
+          <div class="abot-active-card">
+            <div class="abot-active-orb"></div>
+            <div class="abot-status-row">
+              <div class="abot-live-dot"></div>
+              <div>
+                <div class="abot-status-title">🤖 Auto Bot — LIVE</div>
+                <div class="abot-status-sub">Submitting decisions on your behalf</div>
+              </div>
+              <div style="margin-left:auto;text-align:right;">
+                <div style="font-size:18px;font-weight:700;font-family:var(--mono);color:var(--green);">+$<span id="abot-total-earn">0.00</span></div>
+                <div style="font-size:10px;color:rgba(110,231,183,0.5);">Bot earned today</div>
+              </div>
+            </div>
+            <div class="abot-log" id="abot-log">
+              <div class="abot-log-line"><span class="abot-log-time">--:--</span><span class="abot-log-text">Waiting for first decision...</span></div>
+            </div>
+            <div class="abot-toggle-row">
+              <span class="abot-toggle-label">Auto Bot Active</span>
+              <label class="toggle-switch">
+                <input type="checkbox" id="abot-toggle" checked onchange="toggleAutoBot(this.checked)">
+                <span class="toggle-track"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Bot Stats -->
+          <div class="card">
+            <div class="sec-title" style="margin-bottom:12px;">Bot Performance Today</div>
+            <div class="two-col" style="margin-bottom:10px;">
+              <div class="card card-sm" style="background:rgba(16,185,129,0.06);border-color:rgba(16,185,129,0.2);">
+                <div class="c-label">Decisions Sent</div>
+                <div class="c-val green" id="abot-decisions-done">0</div>
+                <div class="c-sub" id="abot-decisions-sub">of 20 today</div>
+              </div>
+              <div class="card card-sm" style="background:rgba(59,130,246,0.06);border-color:rgba(59,130,246,0.2);">
+                <div class="c-label">Avg Accuracy</div>
+                <div class="c-val blue" id="abot-avg-acc">—</div>
+                <div class="c-sub">AI optimized</div>
+              </div>
+            </div>
+            <div class="prog-row">
+              <span style="font-size:12px;">Daily Progress</span>
+              <span style="font-family:var(--mono);font-size:12px;color:var(--green)" id="abot-prog-pct">0%</span>
+            </div>
+            <div class="prog-bar"><div class="prog-fill green" id="abot-prog-fill" style="width:0%"></div></div>
+          </div>
+
+          <div class="card" style="background:rgba(245,158,11,0.04);border-color:rgba(245,158,11,0.2);">
+            <div style="font-size:12px;color:rgba(252,211,77,0.7);line-height:1.8;">
+              💡 <b style="color:var(--amber);">How Bot Works:</b> ADCE AI analyzes crowd data + market signals, then submits your daily decisions automatically at optimal timing for maximum accuracy score. You earn without doing anything manually.
+            </div>
+          </div>
+        </div>
+
+        <!-- PURCHASE STATE (shown before purchase) -->
+        <div id="abot-purchase-section">
+
+          <!-- MAIN PROMO CARD -->
+          <div class="auto-bot-banner" onclick="showBotModal()">
+            <div class="abot-shine"></div>
+            <div class="abot-top">
+              <div class="abot-icon-wrap">🤖</div>
+              <div style="flex:1;">
+                <div class="abot-badge-wrap">
+                  <span class="abot-new-badge">NEW</span>
+                  <span class="abot-optional">OPTIONAL</span>
+                </div>
+                <div class="abot-title">Auto Decision Bot</div>
+                <div class="abot-sub">ADCE AI automatically submits your daily decisions — you earn without lifting a finger</div>
+              </div>
+            </div>
+
+            <div class="abot-stats">
+              <div class="abot-stat">
+                <div class="abot-stat-val">100%</div>
+                <div class="abot-stat-label">Auto Tasks</div>
+              </div>
+              <div class="abot-stat">
+                <div class="abot-stat-val">AI</div>
+                <div class="abot-stat-label">Optimized</div>
+              </div>
+              <div class="abot-stat">
+                <div class="abot-stat-val">24/7</div>
+                <div class="abot-stat-label">Active</div>
+              </div>
+              <div class="abot-stat">
+                <div class="abot-stat-val">0</div>
+                <div class="abot-stat-label">Effort Needed</div>
+              </div>
+            </div>
+
+            <div class="abot-features">
+              <div class="abot-feat">
+                <span class="abot-feat-icon">⚡</span>
+                <span class="abot-feat-text">Auto daily decisions</span>
+              </div>
+              <div class="abot-feat">
+                <span class="abot-feat-icon">🧠</span>
+                <span class="abot-feat-text">AI-optimized accuracy</span>
+              </div>
+              <div class="abot-feat">
+                <span class="abot-feat-icon">📈</span>
+                <span class="abot-feat-text">Max score strategy</span>
+              </div>
+              <div class="abot-feat">
+                <span class="abot-feat-icon">🔔</span>
+                <span class="abot-feat-text">Live earn notifications</span>
+              </div>
+              <div class="abot-feat">
+                <span class="abot-feat-icon">🔒</span>
+                <span class="abot-feat-text">Works with lock bonus</span>
+              </div>
+              <div class="abot-feat">
+                <span class="abot-feat-icon">🏆</span>
+                <span class="abot-feat-text">Pool entry eligible</span>
+              </div>
+            </div>
+
+            <div class="abot-buy-row">
+              <div class="abot-price">
+                <div class="abot-price-val">$25</div>
+                <div class="abot-price-sub">One-time · Lifetime access</div>
+              </div>
+              <button class="abot-buy-btn" onclick="event.stopPropagation();showBotModal()">
+                🚀 Activate Now
+              </button>
+            </div>
+          </div>
+
+          <!-- COMPARISON -->
+          <div class="card">
+            <div class="sec-title" style="margin-bottom:12px;">Manual vs Auto Bot</div>
+            <div style="display:flex;gap:0;border-radius:12px;overflow:hidden;border:0.5px solid var(--border);">
+              <div style="flex:1;padding:12px;background:var(--card2);border-right:0.5px solid var(--border);">
+                <div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:10px;text-align:center;">WITHOUT BOT</div>
+                <div style="font-size:12px;color:var(--muted);line-height:2;">
+                  ❌ Daily manual login<br>
+                  ❌ Remember to decide<br>
+                  ❌ Miss = no income<br>
+                  ❌ Human error<br>
+                  ❌ Suboptimal timing
+                </div>
+              </div>
+              <div style="flex:1;padding:12px;background:rgba(245,158,11,0.06);">
+                <div style="font-size:11px;font-weight:700;color:var(--amber);margin-bottom:10px;text-align:center;">WITH AUTO BOT ✨</div>
+                <div style="font-size:12px;color:rgba(252,211,77,0.85);line-height:2;">
+                  ✅ Fully automatic<br>
+                  ✅ Never miss a task<br>
+                  ✅ Consistent income<br>
+                  ✅ AI-optimized score<br>
+                  ✅ Best-time submission
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button class="big-btn" style="background:linear-gradient(135deg,#F59E0B,#D97706);color:#1a0f00;box-shadow:0 4px 20px rgba(245,158,11,0.4);" onclick="showBotModal()">
+            🤖 Activate Auto Bot — $25 One Time
+          </button>
+
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+
+  <!-- BOT PURCHASE MODAL -->
+  <div id="bot-modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;z-index:500;background:rgba(0,0,0,0.8);backdrop-filter:blur(4px);align-items:flex-end;justify-content:center;">
+    <div style="background:var(--card);border-radius:24px 24px 0 0;padding:24px 20px 32px;width:100%;max-width:430px;border-top:1px solid rgba(245,158,11,0.4);position:relative;animation:fadeUp 0.25s ease;">
+      <div style="width:36px;height:4px;background:var(--dim);border-radius:4px;margin:0 auto 20px;"></div>
+      <div style="text-align:center;margin-bottom:20px;">
+        <div style="font-size:44px;animation:bot-float 3s ease-in-out infinite;display:inline-block;">🤖</div>
+        <div style="font-size:20px;font-weight:700;color:#FCD34D;margin-top:8px;">Activate Auto Decision Bot</div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.6;">One-time payment · Lifetime access · Starts immediately</div>
+      </div>
+      <div style="background:rgba(245,158,11,0.06);border:0.5px solid rgba(245,158,11,0.25);border-radius:14px;padding:14px;margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:5px 0;border-bottom:0.5px solid rgba(245,158,11,0.15);">
+          <span>Auto Bot Access</span><span style="color:var(--amber);font-family:var(--mono);font-weight:600;">$25.00</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:5px 0;border-bottom:0.5px solid rgba(245,158,11,0.15);">
+          <span>Duration</span><span style="color:var(--text);font-weight:500;">Lifetime (one-time)</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:5px 0;">
+          <span>Activation</span><span style="color:var(--green);font-weight:500;">Instant</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;padding:10px 0 0;border-top:0.5px solid rgba(245,158,11,0.25);margin-top:6px;">
+          <span>Total</span><span style="color:var(--amber);font-family:var(--mono);">$25.00</span>
+        </div>
+      </div>
+      <button onclick="purchaseAutoBot()" style="width:100%;padding:15px;background:linear-gradient(135deg,#F59E0B,#D97706);color:#1a0f00;border:none;border-radius:14px;font-size:16px;font-weight:800;cursor:pointer;font-family:var(--font);box-shadow:0 4px 20px rgba(245,158,11,0.45);position:relative;overflow:hidden;">
+        <span id="modal-btn-text">✅ Pay $25 & Activate Bot</span>
+      </button>
+      <div style="text-align:center;font-size:11px;color:var(--dim);margin-top:10px;">Payment via USDT TRC20 · Secure · Instant activation</div>
+      <button onclick="closeBotModal()" style="position:absolute;top:20px;right:20px;background:var(--card2);border:0.5px solid var(--border);color:var(--muted);width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;">✕</button>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <div class="bottom-nav">
+    <div class="nav-item active" id="nav-home" onclick="switchPage('home')">
+      <div class="ni-icon">🏠</div>
+      <div class="ni-label">Home</div>
+    </div>
+    <div class="nav-item" id="nav-decisions" onclick="switchPage('decisions')">
+      <div class="ni-icon">🎯</div>
+      <div class="ni-label">Decide</div>
+    </div>
+    <div class="nav-item" id="nav-autobot" onclick="switchPage('autobot')" style="position:relative;">
+      <div class="ni-icon">🤖</div>
+      <div class="ni-label" id="abot-nav-label" style="color:var(--amber);">Bot</div>
+      <div id="abot-nav-dot" style="position:absolute;top:2px;right:10px;background:var(--amber);color:#1a0f00;font-size:7px;font-weight:800;padding:1px 5px;border-radius:10px;letter-spacing:0.3px;white-space:nowrap;">NEW</div>
+    </div>
+    <div class="nav-item" id="nav-team" onclick="switchPage('team')">
+      <div class="ni-icon">👥</div>
+      <div class="ni-label">Team</div>
+    </div>
+    <div class="nav-item" id="nav-more" onclick="toggleMoreMenu()">
+      <div class="ni-icon">☰</div>
+      <div class="ni-label">More</div>
+    </div>
+  </div>
+
+  <!-- MORE MENU DRAWER -->
+  <div id="more-menu" style="display:none;position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;z-index:200;">
+    <div style="background:rgba(0,0,0,0.5);position:fixed;top:0;left:0;width:100%;height:100%;z-index:-1;" onclick="closeMoreMenu()"></div>
+    <div style="background:var(--card);border-radius:22px 22px 0 0;padding:8px 16px 20px;border-top:0.5px solid var(--border);animation:fadeUp 0.2s ease;">
+      <div style="width:36px;height:4px;background:var(--dim);border-radius:4px;margin:10px auto 16px;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+        <div onclick="switchPage('history');closeMoreMenu();" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
+          <span style="font-size:22px;">📊</span>
+          <span style="font-size:11px;font-weight:500;color:var(--text2);">History</span>
+        </div>
+        <div onclick="switchPage('lock');closeMoreMenu();" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
+          <span style="font-size:22px;">🔒</span>
+          <span style="font-size:11px;font-weight:500;color:var(--text2);">Lock</span>
+        </div>
+        <div onclick="switchPage('insights');closeMoreMenu();" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
+          <span style="font-size:22px;">📈</span>
+          <span style="font-size:11px;font-weight:500;color:var(--text2);">Insights</span>
+        </div>
+        <div onclick="switchPage('recharge');closeMoreMenu();" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
+          <span style="font-size:22px;">💰</span>
+          <span style="font-size:11px;font-weight:500;color:var(--text2);">Recharge</span>
+        </div>
+        <div onclick="switchPage('withdraw');closeMoreMenu();" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
+          <span style="font-size:22px;">💸</span>
+          <span style="font-size:11px;font-weight:500;color:var(--text2);">Withdraw</span>
+        </div>
+        <div onclick="switchPage('profile');closeMoreMenu();" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
+          <span style="font-size:22px;">👤</span>
+          <span style="font-size:11px;font-weight:500;color:var(--text2);">Profile</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div id="auth-screen"><div class="auth-card">
+  <div style="text-align:center"><div class="logo-mark" style="margin:0 auto 10px;width:46px;height:46px;font-size:15px">AI</div>
+  <div style="font-size:22px;font-weight:700">AD<span style="color:var(--cyan)">CE</span></div>
+  <div style="font-size:10px;color:var(--muted);letter-spacing:1.2px">DECISIONS THAT PAY</div></div>
+  <div class="auth-tabs"><div id="auth-tab-login" class="on" onclick="setAuthMode('login')">Login</div><div id="auth-tab-reg" onclick="setAuthMode('reg')">Register</div></div>
+  <div id="reg-fields" style="display:none"><input class="auth-in" id="f-name" placeholder="Full name"><input class="auth-in" id="f-ref" placeholder="Referral code (optional)"></div>
+  <input class="auth-in" id="f-email" type="email" placeholder="Email" autocomplete="email">
+  <input class="auth-in" id="f-pass" type="password" placeholder="Password (min 6)" autocomplete="current-password">
+  <div id="auth-err"></div>
+  <button class="big-btn" id="auth-btn" onclick="submitAuth()">Login</button>
+  <div style="font-size:10.5px;color:var(--muted);text-align:center;margin-top:12px;line-height:1.6">TEST MODE: your account is saved only in this browser. No real payments or payouts.</div>
+</div></div>
+
+<div class="toast" id="toast-msg"></div>
+
+<script>
+// ══════════════════════════════════════════
+//  ADCE — COMPLETE INCOME ENGINE
+//  Based on Master System Blueprint
+// ══════════════════════════════════════════
+
+// ── INVESTMENT TIERS (Master System Table) ──
+const TIERS = [
+  { min:5,    max:25,   tasks:5  },
+  { min:50,   max:100,  tasks:10 },
+  { min:250,  max:500,  tasks:20 },
+  { min:1000, max:2500, tasks:40 },
+  { min:3000, max:5000, tasks:60 },
+];
+
+// ── LOCK BONUSES ──
+const LOCK_BONUSES = { '7':0.05, '15':0.12, '30':0.25, '60':0.50 };
+
+// ── TEAM INCOME % per level (of member's actual earnings) ──
+const TEAM_PCT = [0.10, 0.06, 0.04, 0.03, 0.02, 0.015, 0.01, 0.008, 0.005, 0.004];
+
+// ── BASE REWARD RATE: how much per decision at 100% score ──
+// Designed so at avg 70% score, 2x cap reached in ~30 days (sustainable)
+const BASE_RATE_PCT = 0.008; // 0.8% of invested per decision at perfect score
+
+function getTier(amt) {
+  for (const t of TIERS) if (amt >= t.min && amt <= t.max) return t;
+  if (amt < 5) return TIERS[0];
+  return TIERS[TIERS.length - 1];
+}
+
+function getTaskCount(amt) { return getTier(amt).tasks; }
+
+// ── CORE AI REWARD FORMULA ──
+// Reward = (invested × BASE_RATE_PCT) × (accuracy/100) × (confidence/100) × participationMultiplier × lockMultiplier
+// Capped at: totalEarned < 2 × invested
+function calcReward(invested, accuracy, confidence, participation, lockBonus, totalEarned) {
+  const cap = invested * 2;
+  const remaining = Math.max(0, cap - totalEarned);
+  if (remaining <= 0) return 0;
+  const base = invested * BASE_RATE_PCT;
+  const lockMult = 1 + (lockBonus || 0);
+  const partMult = 0.7 + (participation / 100) * 0.6; // 0.7 – 1.3
+  let raw = base * (accuracy / 100) * (confidence / 100) * partMult * lockMult;
+  raw = Math.min(raw, remaining); // never exceed cap
+  return Math.round(raw * 100) / 100;
+}
+
+// ── STATE ──
+const state = {
+  // Wallet
+  invested: 250,
+  totalEarned: 92.80,   // earned this cycle so far
+  profit: 92.80,        // withdrawable profit
+  principal: 250,       // locked principal
+  lockDays: 15,         // current lock period (0 = no lock)
+  lockBonus: 0.12,
+
+  // Today
+  todayEarned: 12.40,
+  tasksDone: 7,
+  tasksTotal: 20,       // derived from tier($250) = 20
+
+  // Cycle
+  cycleNum: 3,
+
+  // AI Scores
+  scores: { accuracy: 82, confidence: 74, participation: 78 },
+
+  // Team (simulated live data)
+  teamEarned: 28.40,
+  teamMembers: 47,
+
+  // Pool
+  poolPrize: 1240,
+  poolRank: 247,
+  poolPct: 15,
+
+  // UI
+  selectedAmt: 250,
+  activeLock: null,
+  currentPage: 'home',
+};
+
+// ══ QUESTIONS POOL (15 diverse decisions) ══
+const questions = [
+  { q:"AI chip demand in Q3 2025 — which outcome is most likely?", opts:["Strong increase (+25%)","Moderate growth (+10%)","Stable, no change","Decline expected"], correct:0, cat:"MARKET", catClass:"chip-blue" },
+  { q:"Which factor will most impact global inflation in the next 6 months?", opts:["Central bank rate hikes","Supply chain disruptions","Energy price shifts","Consumer spending drop"], correct:2, cat:"ECONOMY", catClass:"chip-amber" },
+  { q:"Which technology will see highest enterprise adoption in 2025?", opts:["Generative AI tools","Quantum computing","AR/VR enterprise","Edge computing"], correct:0, cat:"TECH", catClass:"chip-purple" },
+  { q:"What will drive crypto market sentiment in Q3 2025?", opts:["Bitcoin ETF flows","Regulatory clarity","DeFi innovation","Institutional selling"], correct:1, cat:"CRYPTO", catClass:"chip-cyan" },
+  { q:"Which region will lead in EV adoption growth this year?", opts:["North America","Europe","China / Asia-Pacific","Middle East & Africa"], correct:2, cat:"ENERGY", catClass:"chip-green" },
+  { q:"Which sector will outperform global markets in H2 2025?", opts:["Healthcare & Biotech","Defense & Aerospace","Clean Energy","Consumer Staples"], correct:0, cat:"MARKET", catClass:"chip-blue" },
+  { q:"Most likely Fed interest rate action in Q4 2025?", opts:["Cut by 0.50%","Cut by 0.25%","Hold steady","Raise by 0.25%"], correct:1, cat:"ECONOMY", catClass:"chip-amber" },
+  { q:"Which cloud provider will gain most market share in 2025?", opts:["AWS","Microsoft Azure","Google Cloud","Oracle Cloud"], correct:1, cat:"TECH", catClass:"chip-purple" },
+  { q:"Bitcoin price prediction for end of 2025?", opts:["Above $120K","$80K–$120K","$50K–$80K","Below $50K"], correct:1, cat:"CRYPTO", catClass:"chip-cyan" },
+  { q:"Biggest barrier to global EV adoption in 2025?", opts:["Charging infrastructure","Battery cost","Consumer reluctance","Grid capacity"], correct:0, cat:"ENERGY", catClass:"chip-green" },
+  { q:"Which company will lead AI revenue in 2025?", opts:["Microsoft","NVIDIA","Google","Meta"], correct:1, cat:"TECH", catClass:"chip-purple" },
+  { q:"Global GDP growth for 2025 — most likely IMF consensus?", opts:["Above 4%","3%–4%","2%–3%","Below 2%"], correct:2, cat:"ECONOMY", catClass:"chip-amber" },
+  { q:"Which DeFi metric will grow fastest in 2025?", opts:["Total Value Locked","Active wallets","Protocol revenue","Stablecoin supply"], correct:0, cat:"CRYPTO", catClass:"chip-cyan" },
+  { q:"Dominant energy for new data centers in 2025?", opts:["Solar + Battery","Nuclear (SMR)","Natural gas","Wind"], correct:1, cat:"ENERGY", catClass:"chip-green" },
+  { q:"What drives e-commerce growth most in 2025?", opts:["AI personalization","Same-day delivery","Social commerce","BNPL adoption"], correct:2, cat:"MARKET", catClass:"chip-blue" },
+];
+
+// ══ LIVE HISTORY (updated dynamically) ══
+const historyData = [
+  { title:'Decision #7', sub:'Accuracy 91% · Today 2:30 PM', amt:'+$2.14', color:'var(--green)', icon:'✅', cat:'decision' },
+  { title:'Daily Pool Reward', sub:'Top 15% performer · Today', amt:'+$5.00', color:'var(--blue)', icon:'🏆', cat:'pool' },
+  { title:'Team Income — Level 1', sub:'12 active members · Today', amt:'+$1.80', color:'var(--amber)', icon:'👥', cat:'team' },
+  { title:'Lock Bonus (15 Days)', sub:'$100 locked · Yesterday', amt:'+$3.46', color:'var(--purple)', icon:'🔒', cat:'lock' },
+  { title:'Decision #6', sub:'Accuracy 78% · Yesterday 4:10 PM', amt:'+$1.92', color:'var(--green)', icon:'✅', cat:'decision' },
+  { title:'Team Income — Level 2', sub:'8 active members · Yesterday', amt:'+$0.98', color:'var(--amber)', icon:'👥', cat:'team' },
+  { title:'Decision #5', sub:'Accuracy 64% · Yesterday 2:00 PM', amt:'+$1.10', color:'var(--green)', icon:'⚡', cat:'decision' },
+  { title:'Weekly Pool Prize', sub:'Top 20% · Monday', amt:'+$12.00', color:'var(--blue)', icon:'🎯', cat:'pool' },
+  { title:'Team Income — Level 3', sub:'7 active members · Monday', amt:'+$0.62', color:'var(--amber)', icon:'👥', cat:'team' },
+  { title:'Decision #4', sub:'Accuracy 88% · Monday', amt:'+$2.30', color:'var(--green)', icon:'✅', cat:'decision' },
+  { title:'Lock Bonus (15 Days)', sub:'$100 locked · Sunday', amt:'+$3.46', color:'var(--purple)', icon:'🔒', cat:'lock' },
+  { title:'Decision #3', sub:'Accuracy 55% · Sunday', amt:'+$0.90', color:'var(--muted)', icon:'📝', cat:'decision' },
+];
+
+// ══ TEAM LEVELS — income based on actual earnings ══
+// TEAM_PCT[level-1] × member's actual earnings = your income
+const teamData = [
+  { l:1, m:12, pct:10,  e:0, c:'#3B82F6' },
+  { l:2, m:8,  pct:6,   e:0, c:'#06B6D4' },
+  { l:3, m:7,  pct:4,   e:0, c:'#10B981' },
+  { l:4, m:6,  pct:3,   e:0, c:'#8B5CF6' },
+  { l:5, m:4,  pct:2,   e:0, c:'#F59E0B' },
+  { l:6, m:4,  pct:1.5, e:0, c:'#EC4899' },
+  { l:7, m:3,  pct:1,   e:0, c:'#EF4444' },
+  { l:8, m:2,  pct:0.8, e:0, c:'#6B7FA8' },
+  { l:9, m:1,  pct:0.5, e:0, c:'#6B7FA8' },
+  { l:10,m:0,  pct:0.4, e:0, c:'#3D4F6A' },
+];
+// Simulate each member earning avg $8/day; calc team income dynamically
+teamData.forEach(t => {
+  const avgMemberEarn = 8;
+  t.e = t.m > 0 ? parseFloat((t.m * avgMemberEarn * (t.pct/100)).toFixed(2)) : 0;
+});
+
+let currentQ = 0;
+let selectedOpt = -1;
+let activeLockEl = null;
+let completedTasks = [];
+
+// ══ PAGE NAV ══
+function switchPage(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('pg-' + page).classList.add('active');
+  const navEl = document.getElementById('nav-' + page);
+  if (navEl) navEl.classList.add('active');
+  document.getElementById('main-content').scrollTop = 0;
+  state.currentPage = page;
+  if (page === 'history') renderHistory('all');
+  if (page === 'team') renderTeam();
+  if (page === 'decisions') renderDecision();
+  if (page === 'insights') renderInsights();
+  if (page === 'autobot') { /* page renders from state */ }
+}
+
+// ── TASK CARD ORIGINAL HTML (for restore after bot completes) ──
+const TASK_CARD_ORIGINAL_HTML = `
+  <div class="task-hdr">
+    <span class="task-hdr-title" id="task-num-label">Decision #1 of 20</span>
+    <span class="chip chip-blue" id="task-cat">MARKET</span>
+  </div>
+  <div class="task-body">
+    <div class="task-q" id="task-question"></div>
+    <div class="task-opts" id="task-opts"></div>
+    <div class="conf-wrap">
+      <div class="conf-lbl">Confidence Level <span id="conf-disp">70%</span></div>
+      <input type="range" class="slider" min="10" max="100" step="5" value="70" id="conf-range"
+        oninput="document.getElementById('conf-disp').textContent=this.value+'%'">
+    </div>
+    <button class="big-btn" id="dec-submit-btn" style="margin-top:14px;" disabled onclick="submitDecision()">
+      Submit Decision
+    </button>
+    <div id="result-area" style="display:none;"></div>
+  </div>`;
+
+// ══ DECISION ══
+function renderDecision() {
+  // ── SYNC: update counter from state (bot may have completed tasks) ──
+  document.getElementById('dec-done').textContent = state.tasksDone;
+  document.getElementById('dec-total').textContent = state.tasksTotal;
+  renderDecDots();
+  renderPastDecisions();
+
+  const cap = state.invested * 2;
+  const capReached = state.totalEarned >= cap;
+  const allDone = state.tasksDone >= state.tasksTotal;
+
+  // ── ALL TASKS DONE (by bot OR manually) ──
+  if (allDone || capReached) {
+    const taskBox = document.getElementById('task-card');
+    taskBox.innerHTML = `
+      <div style="padding:28px 20px;text-align:center;">
+        <div style="font-size:52px;margin-bottom:14px;">${capReached ? '🏁' : '✅'}</div>
+        <div style="font-size:18px;font-weight:700;color:${capReached ? 'var(--amber)' : 'var(--green)'};margin-bottom:8px;">
+          ${capReached ? 'Cycle Complete!' : 'All Tasks Done Today!'}
+        </div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.8;margin-bottom:6px;">
+          ${capReached
+            ? `You reached the <b style="color:var(--amber)">2× cap ($${cap})</b>.<br>Top up to start a new earning cycle.`
+            : `All <b style="color:var(--green)">${state.tasksTotal} decisions</b> submitted for today.<br>Come back tomorrow for new tasks.`
+          }
+        </div>
+        <div style="background:var(--card2);border-radius:12px;padding:12px;margin:14px 0;border:0.5px solid var(--border);">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Today Earned</div>
+          <div style="font-size:26px;font-weight:700;font-family:var(--mono);color:var(--green);">+$${state.todayEarned.toFixed(2)}</div>
+        </div>
+        ${autoBotActive
+          ? `<div style="font-size:12px;color:rgba(110,231,183,0.7);background:rgba(16,185,129,0.08);padding:10px;border-radius:10px;border:0.5px solid rgba(16,185,129,0.2);margin-bottom:14px;">
+              🤖 Auto Bot completed all tasks for you!
+            </div>`
+          : ''}
+        ${capReached
+          ? `<button class="big-btn" onclick="switchPage('recharge')" style="background:linear-gradient(135deg,var(--blue),var(--cyan));">
+              💰 Top Up — Start New Cycle
+            </button>`
+          : `<button class="big-btn" style="background:var(--card2);color:var(--muted);cursor:default;box-shadow:none;" disabled>
+              ⏰ New tasks unlock tomorrow
+            </button>`
+        }
+      </div>`;
+    return;
+  }
+
+  // ── NORMAL: tasks remaining — restore task card HTML if needed ──
+  const taskBox = document.getElementById('task-card');
+  if (!document.getElementById('task-opts')) {
+    taskBox.innerHTML = TASK_CARD_ORIGINAL_HTML;
+  }
+  const q = questions[currentQ % questions.length];
+  document.getElementById('task-num-label').textContent = `Decision #${state.tasksDone + 1} of ${state.tasksTotal}`;
+  document.getElementById('task-cat').textContent = q.cat;
+  document.getElementById('task-cat').className = 'chip ' + q.catClass;
+  document.getElementById('task-question').textContent = q.q;
+  selectedOpt = -1;
+  document.getElementById('dec-submit-btn').disabled = true;
+  document.getElementById('dec-submit-btn').textContent = 'Submit Decision';
+  document.getElementById('dec-submit-btn').onclick = submitDecision;
+  document.getElementById('result-area').style.display = 'none';
+  const optsEl = document.getElementById('task-opts');
+  optsEl.innerHTML = '';
+  q.opts.forEach((o, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'opt-btn';
+    btn.innerHTML = `<span class="opt-letter">${'ABCD'[i]}</span> ${o}`;
+    btn.onclick = () => selectOpt(i, btn);
+    optsEl.appendChild(btn);
+  });
+}
+
+function selectOpt(idx, btn) {
+  document.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  selectedOpt = idx;
+  document.getElementById('dec-submit-btn').disabled = false;
+}
+
+function submitDecision() {
+  if (selectedOpt < 0) return;
+  const q = questions[currentQ % questions.length];
+  const conf = parseInt(document.getElementById('conf-range').value);
+  const isCorrect = selectedOpt === q.correct;
+
+  // ── AI SCORING ──
+  const baseAcc = isCorrect ? Math.floor(70 + Math.random() * 30) : Math.floor(30 + Math.random() * 40);
+  // Crowd consensus slightly adjusts score
+  const crowdBoost = Math.floor(Math.random() * 8) - 2; // -2 to +6
+  const accuracy = Math.min(100, Math.max(0, baseAcc + crowdBoost));
+  const participation = Math.min(100, state.tasksDone > 0 ? Math.floor(65 + (state.tasksDone/state.tasksTotal)*35) : 65);
+
+  // ── REWARD CALCULATION (exact master formula) ──
+  // Reward = Base × Accuracy × Confidence × Participation × LockMultiplier
+  // Subject to 2× cap
+  const reward = calcReward(state.invested, accuracy, conf, participation, state.lockBonus, state.totalEarned);
+
+  // ── UPDATE STATE ──
+  state.tasksDone++;
+  state.totalEarned = parseFloat((state.totalEarned + reward).toFixed(2));
+  state.todayEarned = parseFloat((state.todayEarned + reward).toFixed(2));
+  state.profit = parseFloat((state.profit + reward).toFixed(2));
+  // Update rolling AI scores
+  state.scores.accuracy = Math.round((state.scores.accuracy * 0.85) + (accuracy * 0.15));
+  state.scores.confidence = Math.round((state.scores.confidence * 0.85) + (conf * 0.15));
+  state.scores.participation = Math.min(100, participation);
+
+  // ── 2× CAP CHECK ──
+  const cap = state.invested * 2;
+  const capPct = Math.min(100, Math.round((state.totalEarned / cap) * 100));
+  const capReached = state.totalEarned >= cap;
+
+  // ── SHOW RESULT ──
+  document.querySelectorAll('.opt-btn').forEach((b, i) => {
+    b.onclick = null;
+    b.classList.remove('selected');
+    if (i === q.correct) b.classList.add('correct');
+    else if (i === selectedOpt && !isCorrect) b.classList.add('wrong');
+  });
+  document.getElementById('dec-submit-btn').disabled = true;
+  document.getElementById('dec-submit-btn').textContent = '✓ Submitted — AI Evaluating...';
+
+  const resArea = document.getElementById('result-area');
+  resArea.style.display = 'block';
+  resArea.innerHTML = `
+    <div class="result-card">
+      <div class="result-icon">${capReached ? '🏁' : isCorrect ? '🎉' : '📊'}</div>
+      <div style="flex:1">
+        <div class="result-earn">+$${reward.toFixed(2)}</div>
+        <div class="result-sub">Acc ${accuracy} · Conf ${conf}% · Part ${participation}% ${isCorrect ? '· Correct ✓' : ''}</div>
+        <div style="margin-top:6px;font-size:11px;color:var(--muted);">
+          Cap: $${state.totalEarned.toFixed(2)} / $${cap} 
+          <span style="color:${capReached?'var(--amber)':'var(--green)'};">(${capPct}%)</span>
+          ${capReached ? ' — 🏁 Cycle Complete!' : ''}
+        </div>
+      </div>
+    </div>`;
+
+  completedTasks.push({ q: q.q.substring(0,40)+'...', earn: reward.toFixed(2), acc: accuracy, conf, correct: isCorrect });
+
+  // ── UPDATE HOME DASHBOARD ──
+  updateHomeDashboard();
+  document.getElementById('dec-done').textContent = state.tasksDone;
+  document.getElementById('hm-tasks').textContent = state.tasksDone + ' / ' + state.tasksTotal;
+  document.getElementById('hm-tasks-rem').textContent = Math.max(0, state.tasksTotal - state.tasksDone) + ' remaining';
+  renderDecDots();
+  renderPastDecisions();
+
+  // Add to live history
+  const now = new Date();
+  historyData.unshift({
+    title: `Decision #${state.tasksDone}`,
+    sub: `Accuracy ${accuracy} · Conf ${conf}% · ${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')}`,
+    amt: `+$${reward.toFixed(2)}`,
+    color: reward > 0 ? 'var(--green)' : 'var(--muted)',
+    icon: isCorrect ? '✅' : '📊',
+    cat: 'decision'
+  });
+
+  currentQ++;
+  showToast(capReached ? '🏁 2× Cap Reached! Cycle Complete!' : `+$${reward.toFixed(2)} earned! 🎯`);
+
+  if (capReached) {
+    setTimeout(() => {
+      document.getElementById('dec-submit-btn').textContent = '🏁 Cycle Complete — Top Up for New Cycle';
+      document.getElementById('dec-submit-btn').disabled = false;
+      document.getElementById('dec-submit-btn').onclick = () => switchPage('recharge');
+    }, 1800);
+  } else if (state.tasksDone < state.tasksTotal) {
+    setTimeout(() => {
+      document.getElementById('dec-submit-btn').textContent = 'Next Decision →';
+      document.getElementById('dec-submit-btn').disabled = false;
+      document.getElementById('dec-submit-btn').onclick = () => { renderDecision(); };
+    }, 1800);
+  } else {
+    document.getElementById('dec-submit-btn').textContent = '✓ All Tasks Done Today!';
+    showToast('🏆 All ' + state.tasksTotal + ' decisions done! Come back tomorrow!');
+  }
+}
+
+function renderDecDots() {
+  const wrap = document.getElementById('dec-dots');
+  wrap.innerHTML = '';
+  for (let i = 0; i < state.tasksTotal; i++) {
+    const d = document.createElement('div');
+    d.className = 'tc-dot' + (i < state.tasksDone ? ' done' : i === state.tasksDone ? ' active' : '');
+    wrap.appendChild(d);
+  }
+  const pct = Math.round((state.tasksDone / state.tasksTotal) * 100);
+  document.getElementById('dec-prog-fill').style.width = pct + '%';
+  const rem = Math.max(0, state.tasksTotal - state.tasksDone);
+  document.getElementById('est-earn').textContent = (rem * 1.8).toFixed(2);
+}
+
+function renderPastDecisions() {
+  const el = document.getElementById('past-decisions');
+  if (!completedTasks.length) { el.innerHTML = '<div style="font-size:12px;color:var(--muted);text-align:center;padding:10px 0;">No decisions yet today</div>'; return; }
+  el.innerHTML = completedTasks.slice(-5).reverse().map(t => `
+    <div class="hist-item">
+      <div class="hi-l">
+        <div class="hi-icon" style="background:rgba(${t.correct?'16,185,129':'239,68,68'},0.1)">${t.correct ? '✅' : '📊'}</div>
+        <div><div class="hi-title">${t.q}</div><div class="hi-date">Accuracy ${t.acc}</div></div>
+      </div>
+      <div class="hi-amt" style="color:var(--green)">+$${t.earn}</div>
+    </div>`).join('');
+}
+
+// ══ RECHARGE ══
+function selectAmt(el, amt) {
+  document.querySelectorAll('#amt-grid .amt-chip, .two-col .amt-chip').forEach(c => c.classList.remove('sel'));
+  el.classList.add('sel');
+  state.selectedAmt = amt;
+  document.getElementById('custom-inp').value = '';
+  updateAmtInfo(amt);
+}
+
+function onCustomAmt(v) {
+  const amt = parseFloat(v);
+  if (!isNaN(amt) && amt >= 5) {
+    document.querySelectorAll('.amt-chip').forEach(c => c.classList.remove('sel'));
+    state.selectedAmt = amt;
+    updateAmtInfo(amt);
+  }
+}
+
+function updateAmtInfo(amt) {
+  const tier = getTier(amt);
+  document.getElementById('sel-amt').textContent = '$' + amt.toLocaleString();
+  document.getElementById('sel-cap').textContent = '$' + (amt * 2).toLocaleString();
+  document.getElementById('sel-tasks').textContent = tier.tasks + ' decisions/day';
+  // Estimate daily earn at avg 70% accuracy, 70% confidence
+  const avgDaily = (calcReward(amt, 70, 70, 75, 0, 0) * tier.tasks).toFixed(2);
+  const lockEl = document.getElementById('sel-lock-bonus');
+  if (!lockEl.dataset.locked || lockEl.dataset.locked === 'false') {
+    lockEl.textContent = 'Not selected';
+    lockEl.style.color = 'var(--muted)';
+  }
+  // Show est daily
+  const estEl = document.getElementById('sel-est-daily');
+  if (estEl) estEl.textContent = '~$' + avgDaily + '/day avg';
+}
+
+// ── UPDATE HOME DASHBOARD ──
+function updateHomeDashboard() {
+  const cap = state.invested * 2;
+  const capPct = Math.min(100, Math.round((state.totalEarned / cap) * 100));
+  document.getElementById('hm-balance').textContent = (state.invested + state.profit).toFixed(2);
+  document.getElementById('cap-pct').textContent = capPct + '%';
+  document.getElementById('cap-fill').style.width = capPct + '%';
+  // Update score ring
+  const arc = document.getElementById('score-arc');
+  const totalScore = Math.round((state.scores.accuracy * 0.4) + (state.scores.confidence * 0.3) + (state.scores.participation * 0.3));
+  if (arc) {
+    const circ = 201.1;
+    arc.setAttribute('stroke-dashoffset', (circ * (1 - totalScore/100)).toFixed(1));
+  }
+  document.getElementById('total-score').textContent = totalScore;
+  document.getElementById('bar-acc').style.width = state.scores.accuracy + '%';
+  document.getElementById('val-acc').textContent = state.scores.accuracy;
+  document.getElementById('bar-conf').style.width = state.scores.confidence + '%';
+  document.getElementById('val-conf').textContent = state.scores.confidence;
+  document.getElementById('bar-part').style.width = state.scores.participation + '%';
+  document.getElementById('val-part').textContent = state.scores.participation;
+}
+
+function toggleLock(btn, days, pct) {
+  if (activeLockEl === btn) {
+    btn.classList.remove('active');
+    btn.textContent = 'Select';
+    activeLockEl = null;
+    state.activeLock = null;
+    const lockEl = document.getElementById('sel-lock-bonus');
+    lockEl.textContent = 'Not selected';
+    lockEl.style.color = 'var(--muted)';
+    lockEl.dataset.locked = 'false';
+  } else {
+    document.querySelectorAll('#lock-options .lock-btn').forEach(b => { b.classList.remove('active'); b.textContent = 'Select'; });
+    btn.classList.add('active');
+    btn.textContent = 'Selected ✓';
+    activeLockEl = btn;
+    state.activeLock = days;
+    const lockEl = document.getElementById('sel-lock-bonus');
+    lockEl.textContent = '+' + pct + '% bonus rewards';
+    lockEl.style.color = 'var(--green)';
+    lockEl.dataset.locked = 'true';
+    showToast('Lock ' + days + ' days → +' + pct + '% extra rewards');
+  }
+}
+
+function doTopUp() {
+  const amt = state.selectedAmt;
+  if (!amt || amt < 5) { showToast('⚠️ Minimum top-up is $5'); return; }
+  showToast('✅ Top-up of $' + amt + ' submitted!');
+}
+
+// ══ WITHDRAW ══
+function setWdAmt(v) {
+  document.getElementById('wd-amt').value = v;
+}
+
+function doWithdraw() {
+  const amt = parseFloat(document.getElementById('wd-amt').value);
+  if (!amt || amt < 5) { showToast('⚠️ Minimum withdrawal is $5'); return; }
+  if (amt > 92.80) { showToast('⚠️ Exceeds available profit'); return; }
+  showToast('✅ Withdrawal of $' + amt.toFixed(2) + ' submitted!');
+}
+
+// ══ TEAM — income based on member actual earnings ══
+function renderTeam() {
+  const el = document.getElementById('team-list');
+  const totalTeamIncome = teamData.reduce((s, t) => s + t.e, 0);
+  el.innerHTML = teamData.map(t => `
+    <div class="team-item">
+      <div class="team-lv-badge" style="background:${t.c}22;color:${t.c}">L${t.l}</div>
+      <div class="team-info">
+        <div class="team-name">Level ${t.l} <span style="font-size:10px;color:var(--muted);font-weight:400;">${t.pct}% of earnings</span></div>
+        <div class="team-count">${t.m} active member${t.m !== 1 ? 's' : ''}${t.m === 0 ? ' — no income' : ''}</div>
+      </div>
+      <div class="team-earn" style="color:${t.m>0?'var(--green)':'var(--dim)'}">$${t.e.toFixed(2)}</div>
+    </div>`).join('') +
+    `<div style="display:flex;justify-content:space-between;padding:11px 0 0;border-top:0.5px solid var(--border);margin-top:4px;">
+      <span style="font-size:12px;font-weight:600;color:var(--muted);">Total Team Income Today</span>
+      <span style="font-size:14px;font-weight:700;font-family:var(--mono);color:var(--green);">$${totalTeamIncome.toFixed(2)}</span>
+    </div>`;
+}
+
+// ══ HISTORY ══
+function renderHistory(filter) {
+  const data = filter === 'all' ? historyData : historyData.filter(h => h.cat === filter);
+  const el = document.getElementById('hist-list');
+  if (!data.length) { el.innerHTML = '<div style="text-align:center;font-size:12px;color:var(--muted);padding:20px 0;">No records found</div>'; return; }
+  el.innerHTML = data.map(h => `
+    <div class="hist-item">
+      <div class="hi-l">
+        <div class="hi-icon" style="background:rgba(59,130,246,0.08)">${h.icon}</div>
+        <div><div class="hi-title">${h.title}</div><div class="hi-date">${h.sub}</div></div>
+      </div>
+      <div class="hi-amt" style="color:${h.color}">${h.amt}</div>
+    </div>`).join('');
+}
+
+function filterHist(filter, el) {
+  document.querySelectorAll('#hist-filters .chip').forEach(c => {
+    c.className = 'chip';
+    c.style.background = 'var(--card2)';
+    c.style.color = 'var(--muted)';
+    c.style.border = '0.5px solid var(--border)';
+  });
+  el.className = 'chip chip-blue';
+  el.style.background = '';
+  el.style.color = '';
+  el.style.border = '';
+  renderHistory(filter);
+}
+
+// ══ INSIGHTS ══
+function renderInsights() {
+  const cats = [
+    { name:'Market Prediction', score:84, clr:'var(--blue)' },
+    { name:'Economy & Policy', score:71, clr:'var(--amber)' },
+    { name:'Technology Trends', score:88, clr:'var(--purple)' },
+    { name:'Crypto & Finance', score:65, clr:'var(--cyan)' },
+    { name:'Energy & Climate', score:79, clr:'var(--green)' },
+  ];
+  document.getElementById('insights-scores').innerHTML = cats.map(c => `
+    <div style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px;">
+        <span style="color:var(--text2)">${c.name}</span>
+        <span style="font-family:var(--mono);font-weight:600;color:${c.clr}">${c.score}</span>
+      </div>
+      <div class="prog-bar" style="height:6px;"><div class="prog-fill" style="width:${c.score}%;background:${c.clr}"></div></div>
+    </div>`).join('');
+
+  const scores = [62,70,68,75,72,80,78];
+  const max = 100;
+  const chart = document.getElementById('trend-chart');
+  chart.innerHTML = scores.map((s, i) => {
+    const h = Math.round((s / max) * 110);
+    const isToday = i === scores.length - 1;
+    return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;">
+      <span style="font-size:10px;font-family:var(--mono);color:${isToday ? 'var(--cyan)' : 'var(--muted)'}">${s}</span>
+      <div style="width:100%;height:${h}px;border-radius:6px 6px 3px 3px;background:${isToday ? 'linear-gradient(180deg,var(--cyan),var(--blue))' : 'var(--card2)'};border:0.5px solid ${isToday ? 'var(--cyan)' : 'var(--border)'};transition:height 0.5s;"></div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('cat-perf').innerHTML = cats.map(c => `
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:0.5px solid var(--border);">
+      <span style="font-size:13px;">${c.name}</span>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div style="width:50px;height:5px;background:var(--card2);border-radius:4px;overflow:hidden;">
+          <div style="height:100%;width:${c.score}%;background:${c.clr};border-radius:4px;"></div>
+        </div>
+        <span class="chip" style="background:${c.clr}22;color:${c.clr};border:none;">${c.score}</span>
+      </div>
+    </div>`).join('');
+}
+
+// ══ TOAST ══
+function showToast(msg) {
+  const t = document.getElementById('toast-msg');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// ══ AUTO BOT ══
+let autoBotActive = false;
+let autoBotEnabled = true;
+let autoBotInterval = null;
+let autoBotDecisionsDone = 0;
+let autoBotTotalEarn = 0;
+let autoBotAccScores = [];
+
+function showBotModal() {
+  const m = document.getElementById('bot-modal');
+  m.style.display = 'flex';
+  setTimeout(() => m.style.opacity = '1', 10);
+}
+function closeBotModal() {
+  document.getElementById('bot-modal').style.display = 'none';
+}
+
+function purchaseAutoBot() {
+  const btn = document.getElementById('modal-btn-text');
+  btn.textContent = '⏳ Processing...';
+  setTimeout(() => {
+    closeBotModal();
+    activateAutoBot();
+    showToast('🤖 Auto Bot Activated! Lifetime access unlocked!');
+  }, 1200);
+}
+
+function activateAutoBot() {
+  autoBotActive = true;
+  autoBotEnabled = true;
+  autoBotDecisionsDone = 0;
+  autoBotTotalEarn = 0;
+  autoBotAccScores = [];
+
+  // Hide purchase, show active
+  document.getElementById('abot-purchase-section').style.display = 'none';
+  document.getElementById('abot-active-section').style.display = 'block';
+
+  // Update home teaser to show active state
+  const teaser = document.getElementById('abot-home-teaser');
+  teaser.style.background = 'linear-gradient(135deg,#0a1f0a,#0f2b10)';
+  teaser.style.borderColor = 'rgba(16,185,129,0.45)';
+  document.getElementById('abot-teaser-sub').style.color = 'rgba(110,231,183,0.75)';
+  document.getElementById('abot-teaser-sub').textContent = '✅ Active · Bot is running · Earning for you';
+
+  // Hide NEW badge on nav
+  const dot = document.getElementById('abot-nav-dot');
+  if (dot) { dot.textContent = 'ON'; dot.style.background = 'var(--green)'; dot.style.color = '#fff'; }
+
+  // Add to profile menu
+  const profileAutoBot = document.getElementById('profile-autobot-row');
+  if (profileAutoBot) { profileAutoBot.style.display = 'flex'; }
+
+  startBotSimulation();
+}
+
+function toggleAutoBot(on) {
+  autoBotEnabled = on;
+  if (on) {
+    startBotSimulation();
+    showToast('🤖 Auto Bot resumed');
+  } else {
+    clearInterval(autoBotInterval);
+    addBotLog('Bot paused by user');
+    showToast('⏸️ Auto Bot paused');
+  }
+}
+
+function startBotSimulation() {
+  clearInterval(autoBotInterval);
+  if (!autoBotEnabled) return;
+  const tasksLeft = state.tasksTotal - autoBotDecisionsDone;
+  if (tasksLeft <= 0) { addBotLog('All tasks done for today ✓'); return; }
+
+  // Simulate bot submitting decisions over time
+  let tick = 0;
+  addBotLog('Bot started — analyzing crowd data...');
+
+  autoBotInterval = setInterval(() => {
+    if (!autoBotEnabled) return;
+    if (state.tasksDone >= state.tasksTotal) {
+      clearInterval(autoBotInterval);
+      addBotLog('✅ All ' + state.tasksTotal + ' tasks completed today!');
+      return;
+    }
+
+    // Bot uses optimized AI: slightly better accuracy than manual
+    const cap = state.invested * 2;
+    const remaining = cap - state.totalEarned;
+    if (remaining <= 0) {
+      clearInterval(autoBotInterval);
+      addBotLog('🏁 2× Cap reached! Cycle complete.');
+      return;
+    }
+
+    const accuracy = Math.floor(72 + Math.random() * 24); // 72–96 (AI optimized)
+    const conf = Math.floor(65 + Math.random() * 30);      // 65–95
+    const participation = Math.min(100, 70 + Math.floor((autoBotDecisionsDone / state.tasksTotal) * 30));
+    const reward = calcReward(state.invested, accuracy, conf, participation, state.lockBonus, state.totalEarned);
+
+    autoBotDecisionsDone++; state.tasksDone++;
+    autoBotTotalEarn = parseFloat((autoBotTotalEarn + reward).toFixed(2));
+    autoBotAccScores.push(accuracy);
+    state.totalEarned = parseFloat((state.totalEarned + reward).toFixed(2));
+    state.todayEarned = parseFloat((state.todayEarned + reward).toFixed(2));
+    state.profit = parseFloat((state.profit + reward).toFixed(2));
+
+    // Update UI
+    document.getElementById('abot-total-earn').textContent = autoBotTotalEarn.toFixed(2);
+    document.getElementById('abot-decisions-done').textContent = autoBotDecisionsDone;
+    document.getElementById('abot-decisions-sub').textContent = 'of ' + state.tasksTotal + ' today';
+    const avgAcc = Math.round(autoBotAccScores.reduce((a,b)=>a+b,0)/autoBotAccScores.length);
+    document.getElementById('abot-avg-acc').textContent = avgAcc;
+    const pct = Math.round((autoBotDecisionsDone / state.tasksTotal) * 100);
+    document.getElementById('abot-prog-fill').style.width = pct + '%';
+    document.getElementById('abot-prog-pct').textContent = pct + '%';
+
+    // ── SYNC: If Decide page is open, update it live ──
+    if (state.currentPage === 'decisions') {
+      renderDecision();
+    } else {
+      // Just update dots/counter silently
+      document.getElementById('dec-done').textContent = state.tasksDone;
+      renderDecDots();
+    }
+
+    // Log entry
+    const now = new Date();
+    const t = now.getHours() + ':' + String(now.getMinutes()).padStart(2,'0') + ':' + String(now.getSeconds()).padStart(2,'0');
+    addBotLog(`Task #${autoBotDecisionsDone} → Acc ${accuracy} · Conf ${conf}% · +$${reward.toFixed(2)}`, true);
+
+    // Update home dashboard
+    updateHomeDashboard();
+
+    // Also push to history
+    historyData.unshift({
+      title: `🤖 Bot Decision #${autoBotDecisionsDone}`,
+      sub: `Auto · Accuracy ${accuracy} · ${t}`,
+      amt: `+$${reward.toFixed(2)}`,
+      color: 'var(--amber)',
+      icon: '🤖',
+      cat: 'decision'
+    });
+
+    tick++;
+  }, 4000 + Math.random() * 3000); // Random 4–7 sec per decision (realistic)
+}
+
+function addBotLog(msg, isEarn) {
+  const log = document.getElementById('abot-log');
+  if (!log) return;
+  const now = new Date();
+  const t = now.getHours() + ':' + String(now.getMinutes()).padStart(2,'0') + ':' + String(now.getSeconds()).padStart(2,'0');
+  const line = document.createElement('div');
+  line.className = 'abot-log-line';
+  line.innerHTML = `<span class="abot-log-time">${t}</span><span class="abot-log-text ${isEarn?'abot-log-earn':''}">${msg}</span>`;
+  log.insertBefore(line, log.firstChild);
+  // Keep max 12 lines
+  while (log.children.length > 12) log.removeChild(log.lastChild);
+}
+
+// ══ MORE MENU ══
+function toggleMoreMenu() {
+  const m = document.getElementById('more-menu');
+  const isOpen = m.style.display === 'block';
+  m.style.display = isOpen ? 'none' : 'block';
+  document.getElementById('nav-more').classList.toggle('active', !isOpen);
+}
+function closeMoreMenu() {
+  document.getElementById('more-menu').style.display = 'none';
+  document.getElementById('nav-more').classList.remove('active');
+}
+
+// ── Also close More menu when any nav tab clicked ──
+['home','decisions','autobot','team'].forEach(id => {
+  const el = document.getElementById('nav-' + id);
+  if (el) el.addEventListener('click', closeMoreMenu);
+});
+
+renderDecDots();
+renderPastDecisions();
+renderTeam();
+renderHistory('all');
+renderInsights();
+updateHomeDashboard();
+updateAmtInfo(250);
+
+// Fix tasksTotal display to match tier
+document.getElementById('hm-tasks').textContent = state.tasksDone + ' / ' + state.tasksTotal;
+document.getElementById('hm-tasks-rem').textContent = Math.max(0, state.tasksTotal - state.tasksDone) + ' remaining';
+
+// Subtle ticker animation
+setInterval(() => {
+  const ticks = document.querySelectorAll('.tick-val');
+  ticks.forEach(t => {
+    if (t.classList.contains('tick-up') || t.classList.contains('tick-dn')) {
+      t.style.opacity = '0.6';
+      setTimeout(() => t.style.opacity = '1', 300);
+    }
+  });
+}, 3000);
+
+// ═══ AUTH + PERSISTENCE (TEST MODE, localStorage) ═══
+const _tg = window.Telegram && window.Telegram.WebApp;
+if (_tg) { try { _tg.ready(); _tg.expand(); _tg.setHeaderColor('#0B1020'); _tg.setBackgroundColor('#0B1020'); } catch(e){} }
+const $id = id => document.getElementById(id);
+const setTxt = (id, t) => { const e = $id(id); if (e) e.textContent = t; };
+function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e) { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} }
+async function pwHash(s) {
+  try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('adce|' + s));
+    return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+  } catch(e) { return 'p' + btoa(unescape(encodeURIComponent(s))); }
+}
+let currentUser = null, authMode = 'login';
+function freshState() {
+  return { invested:0, totalEarned:0, profit:0, principal:0, lockDays:0, lockBonus:0, lockUntil:0,
+    todayEarned:0, tasksDone:0, tasksTotal:0, cycleNum:0, scores:{accuracy:50,confidence:50,participation:50},
+    teamEarned:0, teamMembers:0, poolPrize:1240, poolRank:0, poolPct:0, selectedAmt:250, activeLock:null, currentPage:'home' };
+}
+function setAuthMode(m) {
+  authMode = m;
+  $id('auth-tab-login').classList.toggle('on', m === 'login');
+  $id('auth-tab-reg').classList.toggle('on', m === 'reg');
+  $id('reg-fields').style.display = m === 'reg' ? 'block' : 'none';
+  $id('auth-btn').textContent = m === 'reg' ? 'Create Account' : 'Login';
+  $id('auth-err').textContent = '';
+}
+async function submitAuth() {
+  const email = $id('f-email').value.trim().toLowerCase(), pw = $id('f-pass').value;
+  const err = t => { $id('auth-err').textContent = t; };
+  if (!/^\S+@\S+\.\S+$/.test(email)) return err('Enter a valid email');
+  if (pw.length < 6) return err('Password must be at least 6 characters');
+  const users = lsGet('adce_users', {});
+  if (authMode === 'reg') {
+    const name = $id('f-name').value.trim();
+    if (name.length < 2) return err('Enter your name');
+    if (users[email]) return err('This email is already registered');
+    users[email] = { name, hash: await pwHash(pw), code: 'AD' + Math.random().toString(36).slice(2, 7).toUpperCase(),
+      uid: 'ADCE-' + (1000 + Object.keys(users).length + 1), ref: $id('f-ref').value.trim().toUpperCase(), created: Date.now() };
+    lsSet('adce_users', users);
+  } else {
+    const u = users[email];
+    if (!u || u.hash !== await pwHash(pw)) return err('Incorrect email or password');
+  }
+  const go = () => { localStorage.setItem('adce_session', email); currentUser = email; $id('auth-screen').style.display = 'none'; $id('f-pass').value = ''; loadUser(email); showToast('Welcome ' + users[email].name + '!'); };
+  if (authMode === 'reg') showSlip(users[email], email, pw, go); else go();
+}
+function resetBotUI() {
+  clearInterval(autoBotInterval); autoBotActive = false; autoBotDecisionsDone = 0; autoBotTotalEarn = 0; autoBotAccScores = [];
+  $id('abot-purchase-section').style.display = 'block'; $id('abot-active-section').style.display = 'none';
+  $id('abot-home-teaser').removeAttribute('style');
+  const ts = $id('abot-teaser-sub'); ts.removeAttribute('style'); ts.textContent = 'AI submits tasks for you · Earn automatically · Never miss a day';
+  const d = $id('abot-nav-dot'); d.textContent = 'NEW'; d.style.background = 'var(--amber)'; d.style.color = '#1a0f00';
+  $id('abot-log').innerHTML = '';
+}
+function loadUser(email) {
+  const u = lsGet('adce_users', {})[email], d = lsGet('adce_data_' + email, null);
+  Object.assign(state, freshState()); historyData.length = 0; completedTasks = [];
+  teamData.forEach(t => { t.m = 0; t.e = 0; });
+  let bot = false;
+  if (d) {
+    Object.assign(state, d.state); historyData.push(...(d.history || [])); completedTasks = d.completed || []; bot = !!d.bot;
+    if (d.date !== new Date().toDateString()) { state.tasksDone = 0; state.todayEarned = 0; }
+  }
+  state.currentPage = 'home'; currentQ = state.tasksDone;
+  resetBotUI(); if (bot) activateAutoBot();
+  const ini = (u.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'U').toUpperCase();
+  setTxt('user-avatar', ini); document.querySelector('.profile-avatar').textContent = ini;
+  setTxt('profile-name', u.name); setTxt('profile-uid', u.uid); setTxt('ref-code', u.code);
+  setTxt('profile-joined', new Date(u.created).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }));
+  refreshAll(); switchPage('home');
+}
+function syncLabels() {
+  const s = state, cap = s.invested * 2;
+  setTxt('hm-cycle', s.invested ? 'CYCLE ' + s.cycleNum + ' ACTIVE' : 'NO ACTIVE CYCLE');
+  setTxt('hm-inv', '$' + s.invested); setTxt('hm-cap', '$' + cap);
+  setTxt('hm-today', '$' + s.todayEarned.toFixed(2));
+  setTxt('hm-tasks', s.tasksDone + ' / ' + s.tasksTotal); setTxt('hm-tasks-rem', Math.max(0, s.tasksTotal - s.tasksDone) + ' remaining');
+  setTxt('wd-profit', '$' + s.profit.toFixed(2)); setTxt('wd-principal', '$' + s.invested.toFixed(2));
+  setTxt('rc-bal', '$' + (s.invested + s.profit).toFixed(2)); setTxt('rc-cycle', s.cycleNum ? 'Cycle ' + s.cycleNum : '—'); setTxt('rc-inv', '$' + s.invested + ' invested');
+  setTxt('hs-earn', '$' + s.totalEarned.toFixed(2)); setTxt('hs-dec', String(historyData.filter(h => h.cat === 'decision').length));
+  setTxt('pf-cycles', s.cycleNum); setTxt('pf-earn', '$' + s.totalEarned.toFixed(0)); setTxt('pf-team', '0');
+  setTxt('tm-members', '0'); setTxt('tm-earned', '$0.00');
+  setTxt('lk-title', s.lockDays ? '$' + s.invested + ' · ' + s.lockDays + ' Days' : 'No active lock');
+  setTxt('lk-unlock', s.lockUntil ? 'Unlocks: ' + new Date(s.lockUntil).toDateString() : 'You can choose a lock when you top up');
+}
+function refreshAll() { updateHomeDashboard(); renderDecDots(); renderPastDecisions(); renderTeam(); renderHistory('all'); updateAmtInfo(state.selectedAmt || 250); }
+const _uhd = window.updateHomeDashboard;
+window.updateHomeDashboard = function () { _uhd(); syncLabels(); };
+const _rd = window.renderDecision;
+window.renderDecision = function () {
+  if (!state.invested) {
+    setTxt('dec-done', 0); setTxt('dec-total', 0);
+    $id('task-card').innerHTML = '<div style="padding:28px 20px;text-align:center"><div style="font-size:48px">💰</div><div style="font-size:17px;font-weight:700;margin:10px 0 6px">Top up first</div><div style="font-size:12.5px;color:var(--muted);line-height:1.7;margin-bottom:16px">Decisions unlock once you have an active earning cycle (from $5).</div><button class="big-btn" onclick="switchPage(\'recharge\')">Top Up →</button></div>';
+    return;
+  }
+  _rd();
+};
+const _sbs = window.startBotSimulation;
+window.startBotSimulation = function () {
+  if (!state.invested) { clearInterval(autoBotInterval); addBotLog('No active cycle — top up first'); return; }
+  _sbs();
+};
+window.doTopUp = function () {
+  const amt = Number(state.selectedAmt);
+  if (!amt || amt < 5 || amt > 5000) return showToast('⚠️ Amount must be between $5 and $5000');
+  if (state.invested && state.totalEarned < state.invested * 2) return showToast('⚠️ Current cycle has not reached the 2× cap yet (test build: one cycle at a time)');
+  if (state.invested) state.profit = +(state.profit + state.invested).toFixed(2);
+  const lock = state.activeLock;
+  Object.assign(state, { invested: amt, totalEarned: 0, tasksTotal: getTaskCount(amt), tasksDone: 0, todayEarned: 0, cycleNum: state.cycleNum + 1,
+    lockDays: lock ? +lock : 0, lockBonus: lock ? LOCK_BONUSES[lock] : 0, lockUntil: lock ? Date.now() + lock * 864e5 : 0,
+    scores: { accuracy: 50, confidence: 50, participation: 50 } });
+  historyData.unshift({ title: 'Top-Up (TEST) $' + amt, sub: 'Cycle ' + state.cycleNum + ' · ' + state.tasksTotal + ' decisions/day', amt: '$' + amt, color: 'var(--blue)', icon: '💰', cat: 'topup' });
+  currentQ = 0; refreshAll(); saveUser();
+  if (autoBotActive && autoBotEnabled) startBotSimulation();
+  showToast('✅ Test cycle ' + state.cycleNum + ' started: $' + amt + ' (cap $' + amt * 2 + ')'); switchPage('decisions');
+};
+window.doWithdraw = function () {
+  const amt = parseFloat($id('wd-amt').value);
+  if (!amt || amt < 5) return showToast('⚠️ Minimum withdrawal $5');
+  if (amt > state.profit) return showToast('⚠️ Available profit is only $' + state.profit.toFixed(2));
+  state.profit = +(state.profit - amt).toFixed(2);
+  historyData.unshift({ title: 'Withdrawal (TEST)', sub: 'USDT TRC20 · simulated', amt: '-$' + amt.toFixed(2), color: 'var(--red)', icon: '💸', cat: 'withdraw' });
+  $id('wd-amt').value = ''; updateHomeDashboard(); saveUser(); showToast('✅ Test withdrawal $' + amt.toFixed(2) + ' (simulated, no real payout)');
+};
+function saveUser() {
+  if (!currentUser) return;
+  lsSet('adce_data_' + currentUser, { state, history: historyData.slice(0, 80), completed: completedTasks.slice(-40), bot: autoBotActive, date: new Date().toDateString() });
+}
+setInterval(saveUser, 2000); document.addEventListener('visibilitychange', saveUser); window.addEventListener('pagehide', saveUser);
+function logout() {
+  saveUser(); currentUser = null; localStorage.removeItem('adce_session'); resetBotUI();
+  $id('auth-screen').style.display = 'flex'; setAuthMode('login');
+}
+(function boot() {
+  const p = new URLSearchParams(location.search);
+  const ref = (p.get('ref') || (_tg && _tg.initDataUnsafe && _tg.initDataUnsafe.start_param) || '').toUpperCase();
+  if (ref) { $id('f-ref').value = ref; setAuthMode('reg'); }
+  const tu = _tg && _tg.initDataUnsafe && _tg.initDataUnsafe.user; if (tu && tu.first_name) $id('f-name').value = tu.first_name;
+  const s = localStorage.getItem('adce_session');
+  if (s && lsGet('adce_users', {})[s]) { currentUser = s; $id('auth-screen').style.display = 'none'; loadUser(s); }
+})();
+
+// ═══ EXTENSIONS: history navigation, i18n, currency, settings pages, registration slip ═══
+const esc = s => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+function ensureExtra() {
+  if (!state.extra) state.extra = { wallet: '', notifs: { reminders: true, earnings: true, team: true, promos: false }, kyc: null, tickets: [] };
+  return state.extra;
+}
+
+// ── Back button: go to the previous page instead of leaving the site ──
+const _sp = window.switchPage;
+function tgBack(p) { if (_tg) { try { p === 'home' ? _tg.BackButton.hide() : _tg.BackButton.show(); } catch (e) {} } }
+window.switchPage = function (p) {
+  const cur = state.currentPage;
+  _sp(p); fillSubPage(p);
+  if (p !== cur) history.pushState({ page: p }, '', '#' + p);
+  tgBack(p);
+};
+window.addEventListener('popstate', e => {
+  closeMoreMenu(); const bm = $id('bot-modal'); if (bm) bm.style.display = 'none';
+  const p = (e.state && e.state.page) || 'home'; _sp(p); fillSubPage(p); tgBack(p);
+});
+history.replaceState({ page: 'home' }, '', '#home');
+if (_tg) { try { _tg.BackButton.onClick(() => history.back()); } catch (e) {} }
+
+// ── Languages and currencies ──
+const LANGS = { en: 'English', hi: 'हिन्दी (Hindi)', es: 'Español (Spanish)', ar: 'العربية (Arabic)' };
+const CURS = { USD: '$', EUR: '€', GBP: '£', INR: '₹', AED: 'AED', BRL: 'R$', RUB: '₽', NGN: '₦' };
+let RATES = { USD: 1, EUR: .92, GBP: .79, INR: 83, AED: 3.673, BRL: 5, RUB: 90, NGN: 1500 }, ratesLive = false;
+const P = Object.assign({ lang: (navigator.language || 'en').slice(0, 2), cur: 'USD' }, lsGet('adce_prefs', {}));
+if (!LANGS[P.lang]) P.lang = 'en'; if (!CURS[P.cur]) P.cur = 'USD';
+const I18N = { hi: {}, es: {}, ar: {} };
+`Home|होम|Inicio|الرئيسية
+Decide|निर्णय|Decidir|قرّر
+Bot|बॉट|Bot|البوت
+Team|टीम|Equipo|الفريق
+More|और|Más|المزيد
+TOTAL BALANCE|कुल बैलेंस|SALDO TOTAL|الرصيد الإجمالي
+Top Up|टॉप अप|Recargar|شحن
+Withdraw|निकासी|Retirar|سحب
+Lock|लॉक|Bloquear|قفل
+Today Earned|आज की कमाई|Ganado hoy|أرباح اليوم
+Tasks Done|पूर्ण कार्य|Tareas hechas|المهام المنجزة
+History|इतिहास|Historial|السجل
+Insights|इनसाइट्स|Análisis|التحليلات
+Recharge|रिचार्ज|Recarga|إعادة الشحن
+Profile|प्रोफ़ाइल|Perfil|الملف الشخصي
+Settings|सेटिंग्स|Ajustes|الإعدادات
+Support|सहायता|Soporte|الدعم
+Login|लॉगिन|Iniciar sesión|تسجيل الدخول
+Register|रजिस्टर|Registrarse|إنشاء حساب
+Create Account|अकाउंट बनाएं|Crear cuenta|إنشاء حساب
+Email|ईमेल|Correo|البريد الإلكتروني
+Full name|पूरा नाम|Nombre completo|الاسم الكامل
+Save|सेव करें|Guardar|حفظ
+Submit|सबमिट करें|Enviar|إرسال
+Language|भाषा|Idioma|اللغة
+Currency|मुद्रा|Moneda|العملة
+Notifications|सूचनाएं|Notificaciones|الإشعارات
+Security|सुरक्षा|Seguridad|الأمان
+Wallet|वॉलेट|Billetera|المحفظة
+Logout|लॉगआउट|Cerrar sesión|تسجيل الخروج
+Recent Earnings|हाल की कमाई|Ganancias recientes|الأرباح الأخيرة
+AI Performance Score|एआई प्रदर्शन स्कोर|Puntuación de IA|درجة أداء الذكاء الاصطناعي
+Submit Decision|निर्णय सबमिट करें|Enviar decisión|إرسال القرار
+Select Amount|राशि चुनें|Seleccionar monto|اختر المبلغ
+Continue|जारी रखें|Continuar|متابعة
+Registration Successful|पंजीकरण सफल|Registro exitoso|تم التسجيل بنجاح
+User Name|उपयोगकर्ता नाम|Nombre de usuario|اسم المستخدم
+User ID|यूज़र आईडी|ID de usuario|معرّف المستخدم
+Password|पासवर्ड|Contraseña|كلمة المرور
+Currency converter|मुद्रा कनवर्टर|Conversor de moneda|محوّل العملات`.split('\n').forEach(l => {
+  const [k, h, s, a] = l.split('|'); I18N.hi[k] = h; I18N.es[k] = s; I18N.ar[k] = a;
+});
+const rec = new WeakMap();
+function fmtCur(usd, c) { c = c || P.cur; try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: c }).format(usd * RATES[c]); } catch (e) { return CURS[c] + (usd * RATES[c]).toFixed(2); } }
+function renderNode(n) {
+  const p = n.parentElement; if (!p || /^(SCRIPT|STYLE|TEXTAREA|OPTION)$/.test(p.tagName)) return;
+  const r = rec.get(n), base = (r && n.data === r.out) ? r.orig : n.data;
+  const k = base.trim(); let out = base;
+  if (P.lang !== 'en' && I18N[P.lang][k]) out = base.replace(k, I18N[P.lang][k]);
+  if (P.cur !== 'USD' && !p.closest('.amt-chip,.inp-pre,[data-nocur]')) {
+    if (p.id === 'hm-balance') out = (parseFloat(base) * RATES[P.cur]).toFixed(2);
+    else out = out.replace(/\$([\d,]+(?:\.\d+)?)/g, (m, v) => fmtCur(parseFloat(v.replace(/,/g, ''))));
+  }
+  rec.set(n, { orig: base, out }); if (n.data !== out) n.data = out;
+}
+function walk(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+  while (w.nextNode()) if (w.currentNode.data.trim()) list.push(w.currentNode);
+  list.forEach(renderNode);
+}
+const mo = new MutationObserver(ms => {
+  mo.disconnect();
+  try { ms.forEach(m => { if (m.type === 'characterData') renderNode(m.target); else m.addedNodes.forEach(n => { if (n.nodeType === 3) { if (n.data.trim()) renderNode(n); } else if (n.nodeType === 1) walk(n); }); }); }
+  finally { mo.observe(document.body, { childList: true, subtree: true, characterData: true }); }
+});
+function applyI18n() {
+  mo.disconnect();
+  try {
+    document.documentElement.lang = P.lang; document.documentElement.dir = P.lang === 'ar' ? 'rtl' : 'ltr';
+    document.querySelectorAll('[placeholder]').forEach(e => { if (!e.dataset.ph) e.dataset.ph = e.getAttribute('placeholder'); e.setAttribute('placeholder', (P.lang !== 'en' && I18N[P.lang][e.dataset.ph]) || e.dataset.ph); });
+    const sup = document.querySelector('.wh-amount sup'); if (sup) sup.textContent = P.cur === 'USD' ? '$' : CURS[P.cur];
+    walk(document.body);
+  } finally { mo.observe(document.body, { childList: true, subtree: true, characterData: true }); }
+  ['set-lang', 'auth-lang'].forEach(i => { const e = $id(i); if (e) e.value = P.lang; }); const c = $id('set-cur'); if (c) c.value = P.cur;
+}
+function setPref(k, v) { P[k] = v; lsSet('adce_prefs', P); applyI18n(); }
+async function loadRates() {
+  const c = lsGet('adce_rates', null);
+  if (c && Date.now() - c.t < 6 * 36e5) { Object.assign(RATES, c.r); ratesLive = true; }
+  else { try { const j = await (await fetch('https://open.er-api.com/v6/latest/USD')).json();
+    if (j && j.rates) { Object.keys(RATES).forEach(k => { if (j.rates[k]) RATES[k] = j.rates[k]; }); lsSet('adce_rates', { t: Date.now(), r: RATES }); ratesLive = true; } } catch (e) {} }
+  applyI18n(); convUpdate(); rateNote();
+}
+function rateNote() { const e = $id('rate-note'); if (e) e.textContent = ratesLive ? 'Live exchange rates. Deposits and withdrawals are always in USD.' : 'Approximate rates (offline). Deposits and withdrawals are always in USD.'; }
+function convUpdate() {
+  const a = parseFloat($id('cv-amt').value) || 0, f = $id('cv-from').value, t = $id('cv-to').value;
+  $id('cv-out').textContent = new Intl.NumberFormat('en-US', { style: 'currency', currency: t }).format(a / RATES[f] * RATES[t]);
+}
+
+// ── Sub pages (Settings and menu options) ──
+function mkPage(id, title, body) {
+  const d = document.createElement('div'); d.className = 'page'; d.id = 'pg-' + id;
+  d.innerHTML = '<div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px"><div class="sub-hdr"><div class="sub-back" onclick="history.back()">‹</div><div class="sub-title">' + title + '</div></div>' + body + '</div>';
+  $id('main-content').appendChild(d);
+}
+const link = (p, l) => `<div class="row" style="cursor:pointer" onclick="switchPage('${p}')"><span>${l}</span><span class="menu-arrow">›</span></div>`;
+mkPage('settings', 'Settings', `
+ <div class="card"><div class="c-label">Language</div><select class="auth-in" id="set-lang"></select>
+ <div class="c-label">Currency</div><select class="auth-in" id="set-cur"></select><div class="c-sub" id="rate-note" data-nocur></div></div>
+ <div class="card"><div class="sec-title" style="margin-bottom:10px">Currency converter</div>
+ <input class="auth-in" id="cv-amt" type="number" min="0" value="100"><div class="two-col"><select class="auth-in" id="cv-from"></select><select class="auth-in" id="cv-to"></select></div>
+ <div class="c-val blue" id="cv-out" data-nocur style="font-size:20px"></div></div>
+ <div class="card">${link('notifs', 'Notifications')}${link('security', 'Security')}${link('wallet', 'Wallet')}${link('kyc', 'KYC Verification')}${link('support', 'Support')}</div>
+ <button class="big-btn" onclick="saveSettings()">Save</button>`);
+mkPage('notifs', 'Notifications', `<div class="card">${[['reminders', 'Daily decision reminders'], ['earnings', 'Earnings alerts'], ['team', 'Team activity'], ['promos', 'Promotions and news']].map(([k, l]) =>
+  `<div class="row"><span>${l}</span><label class="toggle-switch"><input type="checkbox" id="nt-${k}"><span class="toggle-track"></span></label></div>`).join('')}</div>
+ <button class="big-btn" onclick="saveNotifs()">Save</button>`);
+mkPage('wallet', 'Wallet', `<div class="card"><div class="c-label">USDT (TRC20) withdrawal address</div><input class="auth-in" id="wl-addr" placeholder="T..." autocomplete="off">
+ <div class="c-sub">Withdrawals are sent to this address. Double-check it before saving.</div></div><button class="big-btn" onclick="saveWallet()">Save</button>`);
+mkPage('kyc', 'KYC Verification', `<div class="card"><div class="row"><span>Status</span><b id="kyc-status">Not submitted</b></div>
+ <input class="auth-in" id="kyc-name" placeholder="Full legal name" style="margin-top:10px"><input class="auth-in" id="kyc-country" placeholder="Country">
+ <select class="auth-in" id="kyc-type"><option>Passport</option><option>National ID</option><option>Driver's license</option></select>
+ <input class="auth-in" id="kyc-last4" placeholder="Last 4 digits of ID number" maxlength="4" inputmode="numeric">
+ <div class="c-sub">Only the last 4 digits are collected here. Full document checks are done by the admin team.</div></div><button class="big-btn" onclick="submitKyc()">Submit</button>`);
+mkPage('security', 'Security', `<div class="card"><div class="sec-title" style="margin-bottom:10px">Change password</div>
+ <input class="auth-in" id="sc-old" type="password" placeholder="Current password"><input class="auth-in" id="sc-new" type="password" placeholder="New password (min 6)"><input class="auth-in" id="sc-conf" type="password" placeholder="Confirm new password"></div>
+ <button class="big-btn" onclick="changePassword()">Save</button>`);
+mkPage('support', 'Support', `<div class="card"><input class="auth-in" id="sp-subj" placeholder="Subject"><textarea class="auth-in" id="sp-msg" placeholder="Describe your issue"></textarea>
+ <div class="c-sub">You can also reach us on Telegram: @ADCE_DecisionBot</div></div><button class="big-btn" onclick="submitTicket()">Submit</button>
+ <div class="card"><div class="sec-title" style="margin-bottom:6px">Your requests</div><div id="sp-list"></div></div>`);
+
+function fillSubPage(p) {
+  if (!currentUser && p !== 'home') return; const x = ensureExtra();
+  if (p === 'settings') { $id('set-lang').value = P.lang; $id('set-cur').value = P.cur; convUpdate(); rateNote(); }
+  if (p === 'notifs') Object.keys(x.notifs).forEach(k => { const e = $id('nt-' + k); if (e) e.checked = !!x.notifs[k]; });
+  if (p === 'wallet') $id('wl-addr').value = x.wallet || '';
+  if (p === 'kyc') { const k = x.kyc; $id('kyc-status').textContent = k ? k.status : 'Not submitted'; if (k) { $id('kyc-name').value = k.name; $id('kyc-country').value = k.country; $id('kyc-type').value = k.type; $id('kyc-last4').value = k.last4; } }
+  if (p === 'support') $id('sp-list').innerHTML = x.tickets.length ? x.tickets.map(t => `<div class="row"><span>#${t.id} ${esc(t.subject)}</span><b>Open</b></div>`).join('') : '<div class="c-sub">No requests yet.</div>';
+}
+function saveSettings() { lsSet('adce_prefs', P); showToast('✅ Settings saved'); }
+function saveNotifs() { const x = ensureExtra(); Object.keys(x.notifs).forEach(k => { x.notifs[k] = $id('nt-' + k).checked; }); saveUser(); showToast('✅ Notification settings saved'); }
+function saveWallet() {
+  const a = $id('wl-addr').value.trim();
+  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a)) return showToast('⚠️ Enter a valid TRC20 address (starts with T, 34 characters)');
+  ensureExtra().wallet = a; saveUser(); syncLabels(); showToast('✅ Wallet saved');
+}
+function submitKyc() {
+  const k = { name: $id('kyc-name').value.trim(), country: $id('kyc-country').value.trim(), type: $id('kyc-type').value, last4: $id('kyc-last4').value.trim() };
+  if (k.name.length < 3 || k.country.length < 2 || !/^\d{4}$/.test(k.last4)) return showToast('⚠️ Fill in all fields (last 4 digits only)');
+  k.status = 'Pending review'; ensureExtra().kyc = k; saveUser(); fillSubPage('kyc'); showToast('✅ KYC submitted for review');
+}
+async function changePassword() {
+  const o = $id('sc-old').value, n = $id('sc-new').value, c = $id('sc-conf').value, users = lsGet('adce_users', {}), u = users[currentUser];
+  if (!u || u.hash !== await pwHash(o)) return showToast('⚠️ Current password is incorrect');
+  if (n.length < 6) return showToast('⚠️ New password must be at least 6 characters');
+  if (n !== c) return showToast('⚠️ Passwords do not match');
+  u.hash = await pwHash(n); lsSet('adce_users', users); ['sc-old', 'sc-new', 'sc-conf'].forEach(i => { $id(i).value = ''; }); showToast('✅ Password updated');
+}
+function submitTicket() {
+  const s = $id('sp-subj').value.trim(), m = $id('sp-msg').value.trim();
+  if (s.length < 3 || m.length < 10) return showToast('⚠️ Enter a subject and a message (min 10 characters)');
+  const x = ensureExtra(); x.tickets.unshift({ id: 1000 + x.tickets.length + 1, subject: s, message: m, at: Date.now() });
+  $id('sp-subj').value = ''; $id('sp-msg').value = ''; saveUser(); fillSubPage('support'); showToast('✅ Request submitted');
+}
+
+// ── Registration slip ──
+function showSlip(u, email, pw, go) {
+  const m = document.createElement('div'); m.id = 'slip-modal';
+  m.style.cssText = 'position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
+  const text = 'ADCE Registration Slip\nUser Name: ' + u.name + '\nUser ID: ' + u.uid + '\nEmail: ' + email + '\nPassword: ' + pw + '\nReferral code: ' + u.code + '\nDate: ' + new Date().toLocaleString();
+  m.innerHTML = `<div class="auth-card"><div style="text-align:center;font-size:40px">✅</div><div style="text-align:center;font-size:19px;font-weight:700;margin:6px 0 14px">Registration Successful</div>
+   <div class="row"><span>User Name</span><b>${esc(u.name)}</b></div><div class="row"><span>User ID</span><b>${esc(u.uid)}</b></div>
+   <div class="row"><span>Email</span><b>${esc(email)}</b></div><div class="row"><span>Password</span><b>${esc(pw)}</b></div>
+   <div style="font-size:11px;color:var(--amber);margin:10px 0">Save this slip now. For your security the password is not shown again.</div>
+   <button class="big-btn" id="slip-copy" style="margin-bottom:8px">Copy Details</button>
+   <button class="big-btn" id="slip-dl" style="margin-bottom:8px;background:var(--card2);box-shadow:none;color:var(--text)">Download Slip</button>
+   <button class="big-btn" id="slip-go">Continue</button></div>`;
+  document.body.appendChild(m);
+  $id('slip-copy').onclick = async () => { try { await navigator.clipboard.writeText(text); } catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); } showToast('✅ Copied'); };
+  $id('slip-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'ADCE-slip-' + u.uid + '.txt'; a.click(); };
+  $id('slip-go').onclick = () => { m.remove(); go(); };
+}
+
+// ── Wallet label and withdrawal guard ──
+const _sl = window.syncLabels;
+window.syncLabels = function () { _sl(); const w = ensureExtra().wallet; setTxt('wd-wallet', w || 'No wallet saved'); setTxt('wd-wallet-note', w ? '✓ Saved' : 'Add your wallet in Settings > Wallet'); };
+const _dw = window.doWithdraw;
+window.doWithdraw = function () { if (!ensureExtra().wallet) { showToast('⚠️ Add your wallet address first'); return switchPage('wallet'); } _dw(); };
+const _lu = window.loadUser;
+window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); applyI18n(); };
+
+// ── Init ──
+(function initExt() {
+  Object.entries(LANGS).forEach(([k, v]) => { ['set-lang'].forEach(i => $id(i).add(new Option(v, k))); });
+  Object.keys(CURS).forEach(k => { $id('set-cur').add(new Option(k + ' (' + CURS[k] + ')', k)); $id('cv-from').add(new Option(k, k)); $id('cv-to').add(new Option(k, k)); });
+  $id('cv-to').value = 'INR'; $id('cv-amt').oninput = $id('cv-from').onchange = $id('cv-to').onchange = convUpdate;
+  $id('set-lang').onchange = e => setPref('lang', e.target.value); $id('set-cur').onchange = e => { setPref('cur', e.target.value); convUpdate(); };
+  const al = document.createElement('select'); al.className = 'auth-in'; al.id = 'auth-lang';
+  Object.entries(LANGS).forEach(([k, v]) => al.add(new Option(v, k))); al.onchange = () => setPref('lang', al.value);
+  const card = document.querySelector('.auth-card'); card.insertBefore(al, card.querySelector('.auth-tabs'));
+  const g = document.querySelector('#more-menu div[style*="grid-template-columns"]');
+  if (g) [['settings', '⚙️', 'Settings'], ['support', '💬', 'Support'], ['kyc', '🪪', 'KYC Verification']].forEach(([p, i, l]) => g.insertAdjacentHTML('beforeend',
+    `<div onclick="switchPage('${p}');closeMoreMenu();" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);"><span style="font-size:22px;">${i}</span><span style="font-size:11px;font-weight:500;color:var(--text2);text-align:center">${l}</span></div>`));
+  ensureExtra(); applyI18n(); loadRates();
+})();
+
+// ═══ LIVE MODE: real backend (Supabase via /api). Overrides the local simulation above. ═══
+(function live() {
+  const TK = 'adce_token';
+  const tok = () => { try { return localStorage.getItem(TK) || ''; } catch (e) { return ''; } };
+  const setTok = v => { try { v ? localStorage.setItem(TK, v) : localStorage.removeItem(TK); } catch (e) {} };
+  try { localStorage.removeItem('adce_session'); } catch (e) {}
+  async function api(method, path, body) {
+    const h = { 'Content-Type': 'application/json' }; if (tok()) h.Authorization = 'Bearer ' + tok();
+    let r, j = {};
+    try { r = await fetch('/api/' + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined }); j = await r.json().catch(() => ({})); }
+    catch (e) { throw new Error('Network error. Please try again.'); }
+    if (!r.ok) { const er = new Error(j.error || 'Request failed (' + r.status + ')'); er.status = r.status; throw er; }
+    return j;
+  }
+  window.adceApi = api;
+  const uidOf = n => 'ADCE-' + String(n || 0).padStart(6, '0');
+  let me = null, liveTasks = [], cfg = null;
+
+  // ── UI text cleanup (test banner / notes) ──
+  const strip = document.querySelector('.test-strip'); if (strip) strip.remove();
+  document.querySelectorAll('div').forEach(d => { if (d.children.length === 0 && /^TEST MODE: your account is saved only/.test(d.textContent)) d.textContent = 'Your account is stored securely on our servers. Earnings depend on decision quality and are not guaranteed.'; });
+
+  // ── Auth ──
+  window.submitAuth = async function () {
+    const email = $id('f-email').value.trim().toLowerCase(), pw = $id('f-pass').value;
+    const err = t => { $id('auth-err').textContent = t; };
+    if (!/^\S+@\S+\.\S+$/.test(email)) return err('Enter a valid email');
+    if (pw.length < 6) return err('Password must be at least 6 characters');
+    const btn = $id('auth-btn'); btn.disabled = true; err('');
+    try {
+      let reg = null;
+      if (authMode === 'reg') {
+        const name = $id('f-name').value.trim(); if (name.length < 2) return err('Enter your name');
+        reg = await api('POST', 'register', { email, password: pw, name, ref: $id('f-ref').value.trim() });
+      }
+      const lg = await api('POST', 'login', { email, password: pw }); setTok(lg.token);
+      const go = async () => { currentUser = email; $id('auth-screen').style.display = 'none'; $id('f-pass').value = ''; await window.loadUser(email); showToast('Welcome!'); };
+      if (reg) showSlip({ name: $id('f-name').value.trim(), uid: uidOf(reg.user_id), code: reg.ref_code || '' }, email, pw, go); else await go();
+    } catch (e) { err(e.message); } finally { btn.disabled = false; }
+  };
+  window.logout = function () { setTok(''); currentUser = null; me = null; resetBotUI(); $id('auth-screen').style.display = 'flex'; setAuthMode('login'); };
+
+  // ── Load everything for the logged-in user ──
+  async function refreshLive() {
+    me = await api('GET', 'me');
+    const [hist, team] = await Promise.all([api('GET', 'history').catch(() => ({ ledger: [], deposits: [], withdrawals: [] })), api('GET', 'team').catch(() => ({ levels: {}, earned: 0 }))]);
+    const act = (me.cycles || []).find(c => c.status === 'active');
+    const keepExtra = state.extra, keepAmt = state.selectedAmt, keepLock = state.activeLock;
+    Object.assign(state, freshState());
+    state.extra = keepExtra; if (keepAmt) state.selectedAmt = keepAmt; state.activeLock = keepLock || null;
+    const earnBal = Number(me.balances.earnings_balance || 0), depBal = Number(me.balances.deposit_balance || 0);
+    state.profit = +earnBal.toFixed(2); state.depositBalance = +depBal.toFixed(2);
+    state.cycleNum = (me.cycles || []).length;
+    state.tasksTotal = me.daily_limit || 0; state.tasksDone = me.decisions_today || 0;
+    if (act) { state.invested = Number(act.principal); state.totalEarned = Number(act.earned); state.lockDays = act.lock_days || 0; state.lockBonus = Number(act.lock_bonus_pct || 0) / 100; state.lockUntil = act.lock_until ? new Date(act.lock_until).getTime() : 0; }
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    state.todayEarned = +(hist.ledger.filter(r => r.kind === 'decision_reward' && new Date(r.created_at) >= t0).reduce((s, r) => s + Number(r.amount), 0)).toFixed(2);
+    // history
+    historyData.length = 0;
+    const K = { decision_reward: ['Decision reward', 'var(--green)', '✅', 'decision'], referral_bonus: ['Team bonus', 'var(--amber)', '👥', 'team'], deposit: ['Deposit credited', 'var(--blue)', '💰', 'topup'], earnings_withdrawal: ['Withdrawal (earnings)', 'var(--red)', '💸', 'withdraw'], deposit_withdrawal: ['Withdrawal (deposit)', 'var(--red)', '💸', 'withdraw'] };
+    hist.ledger.forEach(r => { const k = K[r.kind] || [r.kind, 'var(--muted)', '📝', 'decision']; const a = Number(r.amount);
+      historyData.push({ title: k[0], sub: new Date(r.created_at).toLocaleString('en-GB'), amt: (a >= 0 ? '+$' : '-$') + Math.abs(a).toFixed(2), color: k[1], icon: k[2], cat: k[3] }); });
+    hist.deposits.filter(d => d.status !== 'approved').forEach(d => historyData.unshift({ title: 'Deposit ' + d.status, sub: new Date(d.created_at).toLocaleString('en-GB'), amt: '$' + Number(d.amount).toFixed(2), color: 'var(--blue)', icon: '⏳', cat: 'topup' }));
+    hist.withdrawals.filter(w => w.status === 'pending').forEach(w => historyData.unshift({ title: 'Withdrawal pending', sub: new Date(w.created_at).toLocaleString('en-GB'), amt: '-$' + Number(w.amount).toFixed(2), color: 'var(--red)', icon: '⏳', cat: 'withdraw' }));
+    // team
+    teamData.forEach(t => { const l = team.levels[t.l]; t.m = l ? l.active : 0; t.e = 0; });
+    state.teamMembers = Object.values(team.levels).reduce((s, l) => s + l.members, 0); state.teamEarned = Number(team.earned || 0);
+    completedTasks = [];
+  }
+  async function loadTasks() { try { liveTasks = (await api('GET', 'tasks')).tasks || []; } catch (e) { liveTasks = []; } }
+  window.loadUser = async function () {
+    try { await refreshLive(); await loadTasks(); } catch (e) { if (e.status === 401) { setTok(''); $id('auth-screen').style.display = 'flex'; return; } showToast('⚠️ ' + e.message); return; }
+    currentQ = 0; state.currentPage = 'home';
+    const u = me.user, ini = ((u.name || 'U').split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'U').toUpperCase();
+    setTxt('user-avatar', ini); document.querySelector('.profile-avatar').textContent = ini;
+    setTxt('profile-name', u.name); setTxt('profile-uid', uidOf(u.public_id)); setTxt('ref-code', u.ref_code);
+    setTxt('profile-joined', u.created_at ? new Date(u.created_at).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '—');
+    ensureExtra(); resetBotUI(); refreshAll(); switchPage('home'); applyI18n();
+  };
+  // Referral link uses the real code
+  try { setTxt('ref-code', ''); } catch (e) {}
+
+  // ── Home labels with real numbers ──
+  const _sl2 = window.syncLabels;
+  window.syncLabels = function () { _sl2(); setTxt('rc-bal', '$' + ((state.depositBalance || 0) + state.profit).toFixed(2)); setTxt('pf-team', String(state.teamMembers || 0)); setTxt('tm-members', String(state.teamMembers || 0)); setTxt('tm-earned', '$' + (state.teamEarned || 0).toFixed(2)); setTxt('wd-principal', '$' + (state.depositBalance || 0).toFixed(2)); };
+
+  // ── Decisions (real client tasks) ──
+  const card = (icon, title, body, btn) => '<div style="padding:28px 20px;text-align:center"><div style="font-size:48px">' + icon + '</div><div style="font-size:17px;font-weight:700;margin:10px 0 6px">' + title + '</div><div style="font-size:12.5px;color:var(--muted);line-height:1.7;margin-bottom:16px">' + body + '</div>' + (btn || '') + '</div>';
+  window.renderDecision = function () {
+    setTxt('dec-done', state.tasksDone); setTxt('dec-total', state.tasksTotal);
+    const box = $id('task-card');
+    if (!state.invested) { box.innerHTML = card('💰', 'Start a cycle first', 'Decisions unlock once you have an active earning cycle (from $5). Deposit, then start a cycle.', '<button class="big-btn" onclick="switchPage(\'recharge\')">Go to Top Up →</button>'); return; }
+    if (state.totalEarned >= state.invested * 2) { box.innerHTML = card('🏁', 'Cycle complete', 'You reached the 2× cap ($' + state.invested * 2 + '). Start a new cycle to continue.', '<button class="big-btn" onclick="switchPage(\'recharge\')">Start New Cycle</button>'); return; }
+    if (state.tasksDone >= state.tasksTotal) { box.innerHTML = card('✅', 'All decisions done today', 'You submitted all ' + state.tasksTotal + ' decisions. New tasks unlock tomorrow.'); return; }
+    if (!liveTasks.length) { box.innerHTML = card('🕒', 'No tasks right now', 'New decision tasks appear when clients publish them. Check back soon.', '<button class="big-btn" onclick="refreshTasks()">Refresh</button>'); return; }
+    const q = liveTasks[0];
+    if (!$id('task-opts')) box.innerHTML = TASK_CARD_ORIGINAL_HTML;
+    setTxt('task-num-label', 'Decision #' + (state.tasksDone + 1) + ' of ' + state.tasksTotal);
+    setTxt('task-cat', 'Client task'); $id('task-cat').className = 'chip chip-blue';
+    setTxt('task-question', q.question); selectedOpt = -1;
+    const sb = $id('dec-submit-btn'); sb.disabled = true; sb.textContent = 'Submit Decision'; sb.onclick = submitDecision;
+    $id('result-area').style.display = 'none';
+    const o = $id('task-opts'); o.innerHTML = '';
+    (Array.isArray(q.options) ? q.options : []).forEach((t, i) => { const b = document.createElement('button'); b.className = 'opt-btn'; b.innerHTML = '<span class="opt-letter">' + 'ABCDEF'[i] + '</span> ' + esc(String(t)); b.onclick = () => selectOpt(i, b); o.appendChild(b); });
+    renderDecDots();
+  };
+  window.refreshTasks = async function () { await loadTasks(); renderDecision(); };
+  window.submitDecision = async function () {
+    if (selectedOpt < 0 || !liveTasks.length) return;
+    const q = liveTasks[0], conf = parseInt($id('conf-range').value), sb = $id('dec-submit-btn'); sb.disabled = true;
+    try { await api('POST', 'decide', { task_id: q.id, answer: selectedOpt, confidence: conf }); }
+    catch (e) { sb.disabled = false; return showToast('⚠️ ' + e.message); }
+    state.tasksDone++; completedTasks.push({ q: q.question.substring(0, 40) + '...', earn: '0.00', acc: 0, conf, correct: false });
+    liveTasks.shift();
+    $id('result-area').style.display = 'block';
+    $id('result-area').innerHTML = '<div class="result-card"><div class="result-icon">📨</div><div style="flex:1"><div class="result-earn">Submitted</div><div class="result-sub">Confidence ' + conf + '%. Your reward is paid after the client task closes and is scored.</div></div></div>';
+    sb.textContent = state.tasksDone < state.tasksTotal ? 'Next Decision →' : '✓ All Tasks Done Today!'; sb.disabled = state.tasksDone >= state.tasksTotal;
+    sb.onclick = () => renderDecision(); updateHomeDashboard(); renderDecDots(); showToast('Decision submitted ✓');
+  };
+  window.renderDecDots = function () {
+    const w = $id('dec-dots'); w.innerHTML = '';
+    for (let i = 0; i < state.tasksTotal; i++) { const d = document.createElement('div'); d.className = 'tc-dot' + (i < state.tasksDone ? ' done' : i === state.tasksDone ? ' active' : ''); w.appendChild(d); }
+    $id('dec-prog-fill').style.width = (state.tasksTotal ? Math.round(state.tasksDone / state.tasksTotal * 100) : 0) + '%';
+    setTxt('est-earn', '—');
+  };
+  window.renderPastDecisions = function () { const el = $id('past-decisions'); el.innerHTML = completedTasks.length ? completedTasks.slice(-5).reverse().map(t => '<div class="hist-item"><div style="flex:1;font-size:12px">' + esc(t.q) + '</div><div style="font-size:11px;color:var(--muted)">Pending score</div></div>').join('') : '<div style="font-size:12px;color:var(--muted);text-align:center;padding:10px 0;">No decisions yet today</div>'; };
+
+  // ── Top-up: deposit request + start cycle from deposit balance ──
+  function depositModal() {
+    if ($id('dep-modal')) return;
+    const m = document.createElement('div'); m.id = 'dep-modal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
+    const addr = cfg && cfg.deposit_address;
+    m.innerHTML = '<div class="auth-card"><div style="font-size:18px;font-weight:700;margin-bottom:8px">Deposit funds</div>'
+      + (addr ? '<div style="font-size:12px;color:var(--muted);line-height:1.6">Send ' + esc(cfg.deposit_network) + ' to this address, then enter the amount and transaction hash. Your balance is credited after verification.</div><div style="word-break:break-all;font-family:var(--mono);font-size:12px;background:var(--card2);padding:10px;border-radius:10px;margin:10px 0">' + esc(addr) + '</div>'
+        : '<div style="font-size:12px;color:var(--amber);line-height:1.6;margin:8px 0">The deposit address is not configured yet. Please contact support.</div>')
+      + '<input class="auth-in" id="dep-amt" type="number" placeholder="Amount (USD)" value="' + (state.selectedAmt || 25) + '"><input class="auth-in" id="dep-tx" placeholder="Transaction hash">'
+      + '<div id="dep-err" style="color:var(--red);font-size:12px;min-height:16px"></div><button class="big-btn" id="dep-go" style="margin-bottom:8px"' + (addr ? '' : ' disabled') + '>Submit deposit</button><button class="big-btn" id="dep-x" style="background:var(--card2);box-shadow:none;color:var(--text)">Cancel</button></div>';
+    document.body.appendChild(m);
+    $id('dep-x').onclick = () => m.remove();
+    $id('dep-go').onclick = async () => {
+      $id('dep-err').textContent = '';
+      try { const r = await api('POST', 'deposit-request', { amount: Number($id('dep-amt').value), tx_hash: $id('dep-tx').value }); m.remove(); showToast('✅ ' + r.note); await refreshLive(); refreshAll(); }
+      catch (e) { $id('dep-err').textContent = e.message; }
+    };
+  }
+  window.doTopUp = async function () {
+    const amt = Number(state.selectedAmt);
+    if (!amt || amt < 5 || amt > 5000) return showToast('⚠️ Amount must be between $5 and $5000');
+    if (!cfg) { try { cfg = await api('GET', 'config'); } catch (e) { cfg = { deposit_address: '', deposit_network: '' }; } }
+    await refreshLive();
+    const committed = state.invested || 0;
+    if (state.depositBalance - committed < amt) { showToast('Deposit funds first'); return depositModal(); }
+    try { await api('POST', 'cycle', { principal: amt, lock_days: state.activeLock ? Number(state.activeLock) : null }); }
+    catch (e) { return showToast('⚠️ ' + e.message); }
+    await refreshLive(); await loadTasks(); currentQ = 0; refreshAll(); showToast('✅ Cycle started: $' + amt + ' (cap $' + amt * 2 + ')'); switchPage('decisions');
+  };
+  window.openDeposit = async function () { if (!cfg) { try { cfg = await api('GET', 'config'); } catch (e) { cfg = { deposit_address: '', deposit_network: '' }; } } depositModal(); };
+
+  // ── Withdraw (earnings wallet, real request) ──
+  window.doWithdraw = async function () {
+    const amt = parseFloat($id('wd-amt').value), w = ensureExtra().wallet;
+    if (!w) { showToast('⚠️ Add your wallet address first'); return switchPage('wallet'); }
+    if (!amt || amt < 5) return showToast('⚠️ Minimum withdrawal $5');
+    if (amt > state.profit) return showToast('⚠️ Available earnings: $' + state.profit.toFixed(2));
+    try { const r = await api('POST', 'withdraw', { wallet: 'earnings', amount: amt, address: w }); showToast('✅ ' + r.note); }
+    catch (e) { return showToast('⚠️ ' + e.message); }
+    $id('wd-amt').value = ''; await refreshLive(); refreshAll();
+  };
+
+  // ── Auto Bot is not available yet (no fake purchases) ──
+  window.purchaseAutoBot = window.activateAutoBot = function () { try { closeBotModal(); } catch (e) {} showToast('🤖 Auto Decision Bot launches soon. Nothing was charged.'); };
+  window.startBotSimulation = function () {};
+
+  // ── Boot: restore session ──
+  if (tok()) { $id('auth-screen').style.display = 'none'; currentUser = 'live'; window.loadUser(); }
+  else { $id('auth-screen').style.display = 'flex'; }
+})();
+</script>
+</body>
+</html>

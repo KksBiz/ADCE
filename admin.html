@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ADCE Admin</title>
+<style>:root{--bg:#0B1020;--c:#121a30;--t:#e8f1ff;--m:#8fa3c7;--b:#22d3ee;--g:#10b981;--r:#ef4444}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px system-ui,sans-serif;padding:16px;max-width:760px;margin:auto}
+h1{color:var(--b);font-size:20px}h2{font-size:15px;margin:22px 0 8px}.card{background:var(--c);border:1px solid #223;border-radius:12px;padding:12px;margin-bottom:10px}
+input,textarea{width:100%;padding:10px;margin:4px 0;background:#0b1224;border:1px solid #2a3a5c;border-radius:8px;color:var(--t);font:inherit}button{padding:9px 14px;border:0;border-radius:8px;background:var(--b);color:#012;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}
+button.s{background:#263552;color:var(--t)}small{color:var(--m)}pre{white-space:pre-wrap;word-break:break-all;color:var(--g);font-size:12px}</style></head><body>
+<h1>ADCE Admin</h1><div class="card"><input id="k" type="password" placeholder="Admin key (kept only in this tab)"><button onclick="load()">Load pending requests</button></div>
+<h2>Pending deposits</h2><div id="dep"><small>Nothing loaded</small></div>
+<h2>Pending withdrawals</h2><div id="wd"><small>Nothing loaded</small></div>
+<h2>Settings</h2><div class="card"><input id="sa" placeholder="Company deposit wallet address"><input id="sn" placeholder="Network label, e.g. USDT (TRC20)"><button onclick="setting('deposit_address','sa');setting('deposit_network','sn')">Save</button></div>
+<h2>Clients and revenue</h2><div class="card"><input id="cn" placeholder="Client name"><input id="cr" placeholder="Contract reference"><button onclick="post('admin/client',{name:v('cn'),contract_ref:v('cr')})">Add client</button></div>
+<div class="card"><input id="pc" placeholder="Client ID"><input id="pa" type="number" placeholder="Amount received (USD)"><input id="pb" placeholder="Bank reference"><button onclick="post('admin/payment',{client_id:v('pc'),amount:+v('pa'),bank_ref:v('pb')})">Record payment</button><hr style="border-color:#223"><input id="pv" placeholder="Payment ID to verify"><button class="s" onclick="post('admin/verify',{payment_id:v('pv')})">Mark verified</button><br><small>Rewards can only be paid from verified client payments.</small></div>
+<h2>Tasks</h2><div class="card"><input id="tc" placeholder="Client ID"><textarea id="tq" rows="2" placeholder="Question"></textarea><input id="to" placeholder="Options separated by | (e.g. Yes|No)"><input id="tv" type="number" step="0.01" placeholder="Value per decision (USD)"><button onclick="post('admin/task',{client_id:v('tc'),question:v('tq'),options:v('to').split('|').map(x=>x.trim()).filter(Boolean),value_per_decision:+v('tv')})">Publish task</button>
+<hr style="border-color:#223"><input id="xt" placeholder="Task ID to close and pay"><button class="s" onclick="post('admin/close',{task_id:v('xt')})">Close and pay rewards</button></div>
+<pre id="out"></pre>
+<script>
+const v=i=>document.getElementById(i).value.trim(),out=t=>document.getElementById('out').textContent=typeof t==='string'?t:JSON.stringify(t,null,1);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function call(m,p,b){const r=await fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json','x-admin-key':v('k')},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
+async function post(p,b){try{out(await call('POST',p,b))}catch(e){out('Error: '+e.message)}}
+async function setting(k,id){if(v(id))await post('admin/setting',{key:k,value:v(id)})}
+async function act(p,b){await post(p,b);load()}
+async function load(){try{const d=await call('GET','admin/requests');
+document.getElementById('dep').innerHTML=d.deposits.map(r=>`<div class="card">$${r.amount} · user ${esc(r.user_id.slice(0,8))}<br><small>tx: ${esc(r.tx_hash)}</small><br><button onclick="act('admin/approve-deposit',{id:'${r.id}'})">Approve</button><button class="s" onclick="act('admin/reject-deposit',{id:'${r.id}'})">Reject</button></div>`).join('')||'<small>None</small>';
+document.getElementById('wd').innerHTML=d.withdrawals.map(r=>`<div class="card">$${r.amount} (${r.wallet}) · user ${esc(r.user_id.slice(0,8))}<br><small>to: ${esc(r.address)}</small><br><input id="h${r.id}" placeholder="Payout tx hash"><button onclick="act('admin/paid-withdrawal',{id:'${r.id}',tx_hash:document.getElementById('h${r.id}').value})">Mark paid</button></div>`).join('')||'<small>None</small>';out('Loaded')}catch(e){out('Error: '+e.message)}}
+</script></body></html>
