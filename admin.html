@@ -1,25 +1,111 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ADCE Admin</title>
-<style>:root{--bg:#0B1020;--c:#121a30;--t:#e8f1ff;--m:#8fa3c7;--b:#22d3ee;--g:#10b981;--r:#ef4444}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px system-ui,sans-serif;padding:16px;max-width:760px;margin:auto}
-h1{color:var(--b);font-size:20px}h2{font-size:15px;margin:22px 0 8px}.card{background:var(--c);border:1px solid #223;border-radius:12px;padding:12px;margin-bottom:10px}
-input,textarea{width:100%;padding:10px;margin:4px 0;background:#0b1224;border:1px solid #2a3a5c;border-radius:8px;color:var(--t);font:inherit}button{padding:9px 14px;border:0;border-radius:8px;background:var(--b);color:#012;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}
-button.s{background:#263552;color:var(--t)}small{color:var(--m)}pre{white-space:pre-wrap;word-break:break-all;color:var(--g);font-size:12px}</style></head><body>
-<h1>ADCE Admin</h1><div class="card"><input id="k" type="password" placeholder="Admin key (kept only in this tab)"><button onclick="load()">Load pending requests</button></div>
-<h2>Pending deposits</h2><div id="dep"><small>Nothing loaded</small></div>
-<h2>Pending withdrawals</h2><div id="wd"><small>Nothing loaded</small></div>
-<h2>Settings</h2><div class="card"><input id="sa" placeholder="Company deposit wallet address"><input id="sn" placeholder="Network label, e.g. USDT (TRC20)"><button onclick="setting('deposit_address','sa');setting('deposit_network','sn')">Save</button></div>
-<h2>Clients and revenue</h2><div class="card"><input id="cn" placeholder="Client name"><input id="cr" placeholder="Contract reference"><button onclick="post('admin/client',{name:v('cn'),contract_ref:v('cr')})">Add client</button></div>
-<div class="card"><input id="pc" placeholder="Client ID"><input id="pa" type="number" placeholder="Amount received (USD)"><input id="pb" placeholder="Bank reference"><button onclick="post('admin/payment',{client_id:v('pc'),amount:+v('pa'),bank_ref:v('pb')})">Record payment</button><hr style="border-color:#223"><input id="pv" placeholder="Payment ID to verify"><button class="s" onclick="post('admin/verify',{payment_id:v('pv')})">Mark verified</button><br><small>Rewards can only be paid from verified client payments.</small></div>
-<h2>Tasks</h2><div class="card"><input id="tc" placeholder="Client ID"><textarea id="tq" rows="2" placeholder="Question"></textarea><input id="to" placeholder="Options separated by | (e.g. Yes|No)"><input id="tv" type="number" step="0.01" placeholder="Value per decision (USD)"><button onclick="post('admin/task',{client_id:v('tc'),question:v('tq'),options:v('to').split('|').map(x=>x.trim()).filter(Boolean),value_per_decision:+v('tv')})">Publish task</button>
-<hr style="border-color:#223"><input id="xt" placeholder="Task ID to close and pay"><button class="s" onclick="post('admin/close',{task_id:v('xt')})">Close and pay rewards</button></div>
-<pre id="out"></pre>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADCE Admin</title>
+<style>
+:root{--bg:#0B1020;--bg2:#0F1B33;--card:#121c36;--bd:#22304f;--tx:#e8eefc;--mu:#8fa0c4;--bl:#3b82f6;--cy:#22d3ee;--gr:#10b981;--am:#f59e0b;--rd:#ef4444}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#0B1020,#0F1B33 50%,#070B16);color:var(--tx);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+h1,h2,h3{margin:0}small,.mu{color:var(--mu)}
+.wrap{max-width:1100px;margin:0 auto;padding:14px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:rgba(11,16,32,.92);backdrop-filter:blur(8px);z-index:5}
+.logo{font-weight:800;font-size:18px}.logo b{color:var(--cy)}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 14px 0;max-width:1100px;margin:0 auto}
+.tab{padding:8px 14px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--mu);cursor:pointer;white-space:nowrap;font-size:13px}
+.tab.on{color:#fff;border-color:var(--bl);background:#16294f}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:10px}
+.k{color:var(--mu);font-size:12px}.v{font-size:24px;font-weight:800;margin-top:2px;font-family:ui-monospace,Menlo,monospace}
+.v.g{color:var(--gr)}.v.b{color:var(--cy)}.v.a{color:var(--am)}
+input,select,textarea{width:100%;padding:10px 12px;margin:4px 0 8px;background:#0b1428;border:1px solid var(--bd);border-radius:10px;color:var(--tx);font:inherit}
+button{padding:9px 14px;border:0;border-radius:10px;background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;font-weight:700;cursor:pointer;font:inherit;font-weight:700}
+button.s{background:var(--card);border:1px solid var(--bd);color:var(--tx)}button.r{background:#7f1d1d}
+button+button{margin-left:6px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--mu);font-weight:600}
+.scroll{overflow-x:auto}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;background:#16294f;color:var(--cy)}
+.pill.g{background:#06402c;color:#6ee7b7}.pill.a{background:#4a3206;color:#fcd34d}
+#login{max-width:380px;margin:9vh auto;padding:0 14px}
+#msg{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#16294f;border:1px solid var(--bl);padding:10px 16px;border-radius:12px;display:none;max-width:90vw;z-index:9}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:640px){.two{grid-template-columns:1fr}}
+</style></head><body>
+
+<div id="login">
+  <div class="card">
+    <div class="logo" style="margin-bottom:4px">ADCE <b>Admin</b></div>
+    <small>Administrator sign-in</small>
+    <div id="lg-form" style="margin-top:12px">
+      <label class="k">Admin email</label><input id="em" type="email" autocomplete="username" placeholder="admin@yourcompany.com">
+      <label class="k">Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="Password">
+      <button style="width:100%" onclick="login()">Sign in</button>
+      <div style="margin-top:12px"><a href="#" class="mu" onclick="document.getElementById('lg-form').style.display='none';document.getElementById('su-form').style.display='block';return false">First time? Create admin account</a></div>
+    </div>
+    <div id="su-form" style="display:none;margin-top:12px">
+      <small>Needs the one-time setup key (the ADMIN_KEY set in Vercel). After this you only use email + password.</small>
+      <label class="k">Setup key</label><input id="sk" type="password" autocomplete="off">
+      <label class="k">New admin email</label><input id="sem" type="email">
+      <label class="k">New password (min 10 characters)</label><input id="spw" type="password" autocomplete="new-password">
+      <button style="width:100%" onclick="setup()">Create admin account</button>
+      <div style="margin-top:12px"><a href="#" class="mu" onclick="document.getElementById('su-form').style.display='none';document.getElementById('lg-form').style.display='block';return false">← Back to sign in</a></div>
+    </div>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+  <div class="top"><div class="logo">ADCE <b>Admin</b></div><div><small id="who"></small> <button class="s" onclick="logout()">Sign out</button></div></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="wrap" id="view"></div>
+</div>
+<div id="msg"></div>
+
 <script>
-const v=i=>document.getElementById(i).value.trim(),out=t=>document.getElementById('out').textContent=typeof t==='string'?t:JSON.stringify(t,null,1);
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function call(m,p,b){const r=await fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json','x-admin-key':v('k')},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
-async function post(p,b){try{out(await call('POST',p,b))}catch(e){out('Error: '+e.message)}}
-async function setting(k,id){if(v(id))await post('admin/setting',{key:k,value:v(id)})}
-async function act(p,b){await post(p,b);load()}
-async function load(){try{const d=await call('GET','admin/requests');
-document.getElementById('dep').innerHTML=d.deposits.map(r=>`<div class="card">$${r.amount} · user ${esc(r.user_id.slice(0,8))}<br><small>tx: ${esc(r.tx_hash)}</small><br><button onclick="act('admin/approve-deposit',{id:'${r.id}'})">Approve</button><button class="s" onclick="act('admin/reject-deposit',{id:'${r.id}'})">Reject</button></div>`).join('')||'<small>None</small>';
-document.getElementById('wd').innerHTML=d.withdrawals.map(r=>`<div class="card">$${r.amount} (${r.wallet}) · user ${esc(r.user_id.slice(0,8))}<br><small>to: ${esc(r.address)}</small><br><input id="h${r.id}" placeholder="Payout tx hash"><button onclick="act('admin/paid-withdrawal',{id:'${r.id}',tx_hash:document.getElementById('h${r.id}').value})">Mark paid</button></div>`).join('')||'<small>None</small>';out('Loaded')}catch(e){out('Error: '+e.message)}}
+const $=i=>document.getElementById(i),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+(Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const dt=s=>s?new Date(s).toLocaleString():'—';
+let TOKEN=null,TAB='overview';
+try{TOKEN=sessionStorage.getItem('adce_admin')}catch(e){}
+function toast(t){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display='none',3500)}
+async function call(m,p,b,extra){const h={'Content-Type':'application/json'};if(TOKEN)h['x-admin-token']=TOKEN;if(extra)Object.assign(h,extra);
+  const r=await fetch('/api/'+p,{method:m,headers:h,body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));
+  if(r.status===403&&TOKEN&&p.startsWith('admin/')){logout();throw new Error('Session expired, sign in again')}
+  if(!r.ok)throw new Error(j.error||('Error '+r.status));return j}
+async function login(){try{const j=await call('POST','auth/admin-login',{email:$('em').value,password:$('pw').value});TOKEN=j.token;try{sessionStorage.setItem('adce_admin',TOKEN);sessionStorage.setItem('adce_admin_em',j.email)}catch(e){}$('pw').value='';start()}catch(e){toast(e.message)}}
+async function setup(){try{await call('POST','auth/admin-setup',{email:$('sem').value,password:$('spw').value},{'x-admin-key':$('sk').value});$('sk').value='';$('spw').value='';toast('Admin created. Now sign in.');$('su-form').style.display='none';$('lg-form').style.display='block'}catch(e){toast(e.message)}}
+function logout(){TOKEN=null;try{sessionStorage.clear()}catch(e){}$('app').style.display='none';$('login').style.display='block'}
+const TABS=[['overview','Overview'],['requests','Deposits & Withdrawals'],['users','Users'],['tasks','Clients & Tasks'],['settings','Settings'],['audit','Audit log']];
+function start(){$('login').style.display='none';$('app').style.display='block';try{$('who').textContent=sessionStorage.getItem('adce_admin_em')||''}catch(e){}
+  $('tabs').innerHTML=TABS.map(t=>`<div class="tab" data-t="${t[0]}" onclick="go('${t[0]}')">${t[1]}</div>`).join('');go(TAB)}
+async function go(t){TAB=t;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t===t));$('view').innerHTML='<small>Loading…</small>';try{await VIEWS[t]()}catch(e){$('view').innerHTML='<div class="card">'+esc(e.message)+'</div>'}}
+const stat=(k,v,c)=>`<div class="card"><div class="k">${k}</div><div class="v ${c||''}">${v}</div></div>`;
+const VIEWS={
+async overview(){const o=await call('GET','admin/overview');
+ $('view').innerHTML=`<h3 style="margin:6px 0 10px">Platform overview</h3><div class="grid">
+ ${stat('Total users',o.users,'b')}${stat('New users (24h)',o.users_24h)}${stat('Active members',o.active_members,'g')}${stat('Active packages',o.active_cycles)}
+ ${stat('Assets under management',money(o.aum),'g')}${stat('Deposit volume (all time)',money(o.deposit_volume),'b')}${stat('Deposit volume (7 days)',money(o.deposit_volume_7d))}${stat('Withdrawal volume',money(o.withdrawal_volume),'a')}
+ ${stat('Pending deposits',o.pending_deposits+' · '+money(o.pending_deposit_amount),'a')}${stat('Pending withdrawals',o.pending_withdrawals+' · '+money(o.pending_withdrawal_amount),'a')}
+ ${stat('Decision rewards paid',money(o.rewards_paid))}${stat('Referral bonuses paid',money(o.referral_paid))}
+ ${stat('Tasks (open / total)',o.open_tasks+' / '+o.tasks)}${stat('Decisions (24h)',o.decisions_24h)}${stat('Bot users',o.bot_users)}</div>
+ <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3>Recent audit activity</h3><button class="s" onclick="runBots()">Run bots now</button></div>${auditTable(o.audit)}</div>`},
+async requests(){const [d,h]=await Promise.all([call('GET','admin/requests'),call('GET','admin/history')]);
+ $('view').innerHTML=`<div class="two"><div><h3 style="margin:6px 0 10px">Pending deposits</h3>${d.deposits.map(r=>`<div class="card"><b>${money(r.amount)}</b> · user ${esc(r.user_id.slice(0,8))}<br><small>tx: ${esc(r.tx_hash)} · ${dt(r.created_at)}</small><div style="margin-top:8px"><button onclick="act('admin/approve-deposit',{id:'${r.id}'})">Approve</button><button class="s r" onclick="act('admin/reject-deposit',{id:'${r.id}'})">Reject</button></div></div>`).join('')||'<small>None</small>'}</div>
+ <div><h3 style="margin:6px 0 10px">Pending withdrawals</h3>${d.withdrawals.map(r=>`<div class="card"><b>${money(r.amount)}</b> (${esc(r.wallet)}) · user ${esc(r.user_id.slice(0,8))}<br><small>to: ${esc(r.address)} · ${dt(r.created_at)}</small><input id="h${r.id}" placeholder="Payout tx hash"><button onclick="act('admin/paid-withdrawal',{id:'${r.id}',tx_hash:document.getElementById('h${r.id}').value})">Mark paid</button></div>`).join('')||'<small>None</small>'}</div></div>
+ <div class="card"><h3 style="margin-bottom:8px">Processed (latest 50 each)</h3><div class="scroll"><table><tr><th>Type</th><th>Amount</th><th>Status</th><th>Reference</th><th>Date</th></tr>
+ ${h.deposits.map(r=>`<tr><td>Deposit</td><td>${money(r.amount)}</td><td>${esc(r.status)}</td><td>${esc(r.tx_hash)}</td><td>${dt(r.created_at)}</td></tr>`).join('')}
+ ${h.withdrawals.map(r=>`<tr><td>Withdrawal</td><td>${money(r.amount)}</td><td>${esc(r.status)}</td><td>${esc(r.tx_hash||r.address)}</td><td>${dt(r.created_at)}</td></tr>`).join('')}</table></div></div>`},
+async users(){$('view').innerHTML=`<input id="uq" placeholder="Search name, email or mobile" oninput="clearTimeout(window._t);window._t=setTimeout(loadUsers,300)"><div class="card scroll" id="ut">Loading…</div>`;await loadUsers()},
+async tasks(){$('view').innerHTML=`<div class="two"><div class="card"><h3>1. Add client</h3><input id="cn" placeholder="Client name"><input id="cr" placeholder="Contract reference"><button onclick="post('admin/client',{name:v('cn'),contract_ref:v('cr')})">Create client</button></div>
+ <div class="card"><h3>2. Record client payment</h3><input id="pc" placeholder="Client ID"><input id="pa" type="number" step="0.01" placeholder="Amount (USD)"><input id="pb" placeholder="Bank reference"><button onclick="post('admin/payment',{client_id:v('pc'),amount:+v('pa'),bank_ref:v('pb')})">Record payment</button></div>
+ <div class="card"><h3>3. Verify payment</h3><input id="pv" placeholder="Payment ID"><small>Only after the money is really in the company bank account.</small><br><button onclick="post('admin/verify',{payment_id:v('pv')})">Mark verified</button></div>
+ <div class="card"><h3>4. Publish task</h3><input id="tc" placeholder="Client ID"><input id="tq" placeholder="Question"><input id="to" placeholder="Options separated by |"><input id="tv" type="number" step="0.01" placeholder="Value per decision (USD)"><button onclick="post('admin/task',{client_id:v('tc'),question:v('tq'),options:v('to').split('|').map(x=>x.trim()).filter(Boolean),value_per_decision:+v('tv')})">Publish task</button></div>
+ <div class="card"><h3>5. Close task and pay rewards</h3><input id="xt" placeholder="Task ID"><button onclick="post('admin/close',{task_id:v('xt')})">Close &amp; pay</button></div></div><pre id="out" class="card mu" style="white-space:pre-wrap"></pre>`},
+async settings(){$('view').innerHTML=`<div class="card"><h3>Deposit address</h3><input id="da" placeholder="Wallet address"><input id="dn" placeholder="Network (e.g. USDT (TRC20))"><button onclick="saveSet()">Save</button></div><pre id="out" class="card mu"></pre>`},
+async audit(){const a=await call('GET','admin/audit');$('view').innerHTML=`<div class="card">${auditTable(a.audit)}</div>`}};
+const v=i=>$(i).value.trim();
+function auditTable(a){return '<div class="scroll"><table><tr><th>Time</th><th>Actor</th><th>Action</th><th>Detail</th></tr>'+(a||[]).map(r=>`<tr><td>${dt(r.at)}</td><td>${esc(r.actor)}</td><td><span class="pill">${esc(r.action)}</span></td><td><small>${esc(r.detail?JSON.stringify(r.detail):'')}</small></td></tr>`).join('')+'</table></div>'}
+async function loadUsers(){const q=$('uq')?encodeURIComponent($('uq').value):'';const d=await call('GET','admin/users?q='+q);
+ $('ut').innerHTML='<table><tr><th>User ID</th><th>Name</th><th>Email</th><th>Mobile</th><th>Status</th><th>Deposit</th><th>Earnings</th><th>Registered</th></tr>'+d.users.map(u=>`<tr><td>${esc(u.uid)}</td><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.mobile)}</td><td>${u.activated?'<span class="pill g">Active</span>':'<span class="pill a">Inactive</span>'}${u.bot?' <span class="pill">Bot</span>':''}</td><td>${money(u.deposit)}</td><td>${money(u.earnings)}</td><td>${dt(u.registered)}</td></tr>`).join('')+'</table>'}
+async function post(p,b){try{const r=await call('POST',p,b);const o=$('out');if(o)o.textContent=JSON.stringify(r,null,1);toast('Done')}catch(e){const o=$('out');if(o)o.textContent='Error: '+e.message;toast(e.message)}}
+async function act(p,b){await post(p,b);go(TAB)}
+async function saveSet(){if(v('da'))await post('admin/setting',{key:'deposit_address',value:v('da')});if(v('dn'))await post('admin/setting',{key:'deposit_network',value:v('dn')})}
+async function runBots(){try{const r=await call('POST','admin/run-bots',{});toast('Bots submitted '+r.decisions+' decisions');go('overview')}catch(e){toast(e.message)}}
+$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+if(TOKEN)start();
 </script></body></html>

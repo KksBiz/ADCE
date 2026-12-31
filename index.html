@@ -625,15 +625,6 @@ textarea.auth-in{min-height:90px;resize:vertical}
     <!-- ══ HOME ══ -->
     <div class="page active" id="pg-home">
 
-      <!-- LIVE TICKER -->
-      <div class="ticker" style="padding:14px 16px 0;">
-        <div class="tick-item"><span class="tick-label">Pool Prize</span><span class="tick-val tick-up">$1,240</span></div>
-        <div class="tick-item"><span class="tick-label">Active Users</span><span class="tick-val tick-up">8,432</span></div>
-        <div class="tick-item"><span class="tick-label">Avg Score</span><span class="tick-val" style="color:var(--blue)">71.4</span></div>
-        <div class="tick-item"><span class="tick-label">Your Rank</span><span class="tick-val" style="color:var(--amber)">#—</span></div>
-        <div class="tick-item"><span class="tick-label">Decisions Today</span><span class="tick-val tick-up">47,821</span></div>
-      </div>
-
       <!-- WALLET HERO -->
       <div style="padding:14px 16px 0;">
         <div class="wallet-hero">
@@ -1423,9 +1414,9 @@ textarea.auth-in{min-height:90px;resize:vertical}
         </div>
       </div>
       <button onclick="purchaseAutoBot()" style="width:100%;padding:15px;background:linear-gradient(135deg,#F59E0B,#D97706);color:#1a0f00;border:none;border-radius:14px;font-size:16px;font-weight:800;cursor:pointer;font-family:var(--font);box-shadow:0 4px 20px rgba(245,158,11,0.45);position:relative;overflow:hidden;">
-        <span id="modal-btn-text">✅ Pay $25 & Activate Bot</span>
+        <span id="modal-btn-text">✅ Activate Bot — $25</span>
       </button>
-      <div style="text-align:center;font-size:11px;color:var(--dim);margin-top:10px;">Payment via USDT TRC20 · Secure · Instant activation</div>
+      <div style="text-align:center;font-size:11px;color:var(--dim);margin-top:10px;">$25 is deducted from your free deposit balance · Instant activation</div>
       <button onclick="closeBotModal()" style="position:absolute;top:20px;right:20px;background:var(--card2);border:0.5px solid var(--border);color:var(--muted);width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;">✕</button>
     </div>
   </div>
@@ -2627,9 +2618,9 @@ function submitTicket() {
 function showSlip(u, email, pw, go) {
   const m = document.createElement('div'); m.id = 'slip-modal';
   m.style.cssText = 'position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
-  const text = 'ADCE Registration Slip\nUser Name: ' + u.name + '\nUser ID: ' + u.uid + '\nEmail: ' + email + '\nPassword: ' + pw + '\nReferral code: ' + u.code + '\nDate: ' + new Date().toLocaleString();
+  const text = 'ADCE Registration Slip\nUser Name: ' + u.name + '\n' + '\nEmail: ' + email + '\nPassword: ' + pw + '\nReferral code: ' + u.code + '\nDate: ' + new Date().toLocaleString();
   m.innerHTML = `<div class="auth-card"><div style="text-align:center;font-size:40px">✅</div><div style="text-align:center;font-size:19px;font-weight:700;margin:6px 0 14px">Registration Successful</div>
-   <div class="row"><span>User Name</span><b>${esc(u.name)}</b></div><div class="row"><span>User ID</span><b>${esc(u.uid)}</b></div>
+   <div class="row"><span>User Name</span><b>${esc(u.name)}</b></div>
    <div class="row"><span>Email</span><b>${esc(email)}</b></div><div class="row"><span>Password</span><b>${esc(pw)}</b></div>
    <div style="font-size:11px;color:var(--amber);margin:10px 0">Save this slip now. For your security the password is not shown again.</div>
    <button class="big-btn" id="slip-copy" style="margin-bottom:8px">Copy Details</button>
@@ -2916,11 +2907,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     const on = !!(me && me.user && me.user.activated_at);
     const chipEl = document.querySelector('.profile-chip');
     if (chipEl) { chipEl.textContent = on ? 'ACTIVE MEMBER' : 'INACTIVE'; chipEl.style.color = on ? '' : 'var(--amber)'; chipEl.style.background = on ? '' : 'rgba(245,158,11,.14)'; chipEl.style.borderColor = on ? '' : 'rgba(245,158,11,.4)'; }
-    let b = $id('acct-status');
-    if (!b) { b = document.createElement('div'); b.id = 'acct-status'; const first = document.querySelector('#pg-home > div'); if (first) first.prepend(b); }
-    b.style.cssText = 'padding:11px 13px;border-radius:12px;font-size:12.5px;line-height:1.6;border:.5px solid ' + (on ? 'rgba(16,185,129,.35)' : 'rgba(245,158,11,.4)') + ';background:' + (on ? 'rgba(16,185,129,.08)' : 'rgba(245,158,11,.08)') + ';color:' + (on ? 'var(--green)' : 'var(--amber)');
-    b.innerHTML = on ? '✅ <b>Active Member</b> · activated ' + dt(me.user.activated_at)
-      : '⏳ <b>Account Inactive</b>. Activate a package to become an Active Member. <span style="text-decoration:underline;cursor:pointer" onclick="switchPage(\'recharge\')">Activate now →</span>';
+    const oldB = $id('acct-status'); if (oldB) oldB.remove();
     const p = me && me.user; if (p) { const row = $id('profile-contact'); const txt = (p.phone ? (p.country_code || '') + ' ' + p.phone : '') ; if (row) row.textContent = txt; }
   }
 
@@ -2980,6 +2967,31 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   };
   window.setWdAmt = function (v) { $id('wd-amt').value = (String(v) === '92.80' ? state.profit.toFixed(2) : v); };
   const _syl = window.syncLabels; window.syncLabels = function () { _syl(); setTxt('tm-members', String(T.total || 0)); };
+
+  // ── Auto Decision Bot (live) ──
+  window.purchaseAutoBot = async function () {
+    const btn = $id('modal-btn-text'); if (btn) btn.textContent = '⏳ Processing...';
+    try { const r = await api('POST', 'bot/purchase', {}); try { closeBotModal(); } catch (e) {} showToast('🤖 Auto Bot activated' + (r.submitted ? ' · ' + r.submitted + ' decisions sent' : '')); await refreshLive(); }
+    catch (e) { try { closeBotModal(); } catch (x) {} showToast('⚠️ ' + e.message); }
+    if (btn) btn.textContent = '✅ Activate Bot — $25';
+  };
+  window.activateAutoBot = function () {};
+  window.toggleAutoBot = async function (on) { try { await api('POST', 'bot/toggle', { enabled: !!on }); await refreshLive(); showToast(on ? '🤖 Bot ON' : 'Bot paused'); } catch (e) { showToast('⚠️ ' + e.message); } };
+  function renderBot() {
+    const b = (me && me.bot) || { owned: false };
+    const act = $id('abot-active-section'), pur = $id('abot-purchase-section'), tz = $id('abot-teaser-sub');
+    if (act) act.style.display = b.owned ? '' : 'none'; if (pur) pur.style.display = b.owned ? 'none' : '';
+    if (tz) tz.textContent = b.owned ? (b.enabled ? 'Bot is LIVE · ' + b.today + ' decisions today' : 'Bot is paused') : 'AI submits tasks for you · Earn automatically · Never miss a day';
+    if (!b.owned) return;
+    const lim = (me && me.daily_limit) || 0;
+    setTxt('abot-decisions-done', String(b.today)); setTxt('abot-decisions-sub', 'of ' + lim + ' today');
+    setTxt('abot-total-earn', '0.00'); setTxt('abot-avg-acc', '—');
+    const pct = lim ? Math.min(100, Math.round(b.today / lim * 100)) : 0; setTxt('abot-prog-pct', pct + '%'); const f = $id('abot-prog-fill'); if (f) f.style.width = pct + '%';
+    const tg = $id('abot-toggle'); if (tg) tg.checked = !!b.enabled;
+    const lg = $id('abot-log'); if (lg) lg.innerHTML = (b.last && b.last.length) ? b.last.map(t => '<div class="abot-log-line"><span class="abot-log-time">' + new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</span><span class="abot-log-text">Decision submitted by bot</span></div>').join('') : '<div class="abot-log-line"><span class="abot-log-time">--:--</span><span class="abot-log-text">Waiting for the next open task…</span></div>';
+  }
+  const _rl2 = refreshLive; refreshLive = async function () { await _rl2(); try { renderBot(); } catch (e) {} };
+  const _uhd = window.updateHomeDashboard; window.updateHomeDashboard = function () { try { _uhd(); } catch (e) {} const inv = Number(state.invested) || 0, cap = inv * 2; const pc = cap > 0 ? Math.min(100, Math.round((Number(state.totalEarned) || 0) / cap * 100)) : 0; setTxt('cap-pct', pc + '%'); const cf = $id('cap-fill'); if (cf) cf.style.width = pc + '%'; };
 
   // ── Boot: restore session ──
   if (tok()) { $id('auth-screen').style.display = 'none'; currentUser = 'live'; window.loadUser(); }

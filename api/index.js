@@ -3,7 +3,7 @@ const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_K
 const anon = () => createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
 const send = (res, code, body) => res.status(code).json(body);
 const missing = (b, keys) => keys.filter(k => b[k] === undefined || b[k] === '');
-const isAdmin = req => !!process.env.ADMIN_KEY && req.headers['x-admin-key'] === process.env.ADMIN_KEY;
+const isAdmin = req => !!process.env.ADMIN_KEY && (req.headers['x-admin-key'] === process.env.ADMIN_KEY || !!adminTok(req));
 async function authed(req) {
   const t = (req.headers.authorization || '').replace('Bearer ', '');
   if (!t) return null;
@@ -14,6 +14,47 @@ async function balances(uid) {
   const { data } = await sb.from('balances').select('*').eq('user_id', uid).maybeSingle();
   return data || { deposit_balance: 0, earnings_balance: 0 };
 }
+const crypto = require('crypto');
+const b64u = b => Buffer.from(b).toString('base64url');
+const sig = d => crypto.createHmac('sha256', process.env.ADMIN_KEY || 'unset').update(d).digest('base64url');
+const signToken = o => { const d = b64u(JSON.stringify(o)); return d + '.' + sig(d); };
+const readToken = t => { try { const [d, g] = String(t || '').split('.'); if (!d || !g || sig(d) !== g) return null; const o = JSON.parse(Buffer.from(d, 'base64url').toString()); return o.exp > Date.now() ? o : null; } catch (e) { return null; } };
+const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+const adminTok = req => readToken(req.headers['x-admin-token']);
+const actorOf = req => { const t = adminTok(req); return t ? 'admin:' + t.email : 'admin:key'; };
+async function audit(actor, action, detail) { try { await sb.from('audit_log').insert({ actor, action, detail: detail || null }); } catch (e) {} }
+const BOT_FEE = 25;
+
+// Auto bot: submits open tasks for a bot user, following the current crowd majority (confidence 70)
+async function runBot(uid) {
+  const { data: u } = await sb.from('users').select('auto_bot,bot_enabled').eq('id', uid).single();
+  if (!u || !u.auto_bot || !u.bot_enabled) return 0;
+  const { data: act } = await sb.from('cycles').select('id').eq('user_id', uid).eq('status', 'active').limit(1);
+  if (!act || !act.length) return 0;
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  const [{ count }, lim, { data: done }] = await Promise.all([
+    sb.from('decisions').select('id', { count: 'exact', head: true }).eq('user_id', uid).gte('submitted_at', today.toISOString()),
+    sb.rpc('daily_limit', { p_user: uid }), sb.from('decisions').select('task_id').eq('user_id', uid)]);
+  let left = (lim.data || 0) - (count || 0); if (left <= 0) return 0;
+  const ids = (done || []).map(d => d.task_id);
+  let q = sb.from('decision_tasks').select('id,options').or('closes_at.is.null,closes_at.gt.' + new Date().toISOString()).limit(left);
+  if (ids.length) q = q.not('id', 'in', '(' + ids.join(',') + ')');
+  const { data: tasks } = await q; let n = 0;
+  for (const t of tasks || []) {
+    if (left <= 0) break;
+    const { data: ds } = await sb.from('decisions').select('answer').eq('task_id', t.id).limit(2000);
+    const c = {}; (ds || []).forEach(d => { c[d.answer] = (c[d.answer] || 0) + 1; });
+    const top = Object.keys(c).sort((a, b) => c[b] - c[a])[0];
+    const nOpt = Array.isArray(t.options) ? t.options.length : 2;
+    const ans = top !== undefined ? Number(top) : Math.floor(Math.random() * Math.max(1, nOpt));
+    const { error } = await sb.from('decisions').insert({ task_id: t.id, user_id: uid, answer: ans, confidence: 70, by_bot: true });
+    if (!error) { n++; left--; }
+  }
+  return n;
+}
+async function runBotAll() { const { data } = await sb.from('users').select('id').eq('auto_bot', true).eq('bot_enabled', true).limit(500); let n = 0; for (const u of data || []) n += await runBot(u.id).catch(() => 0); return n; }
+const hashPw = pw => { const salt = crypto.randomBytes(16).toString('hex'); return salt + ':' + crypto.scryptSync(pw, salt, 32).toString('hex'); };
+const checkPw = (pw, h) => { const [salt, hx] = String(h).split(':'); return !!salt && safeEq(crypto.scryptSync(String(pw), salt, 32).toString('hex'), hx); };
 const R = {};
 
 R['GET health'] = async (req, res) => {
@@ -37,6 +78,7 @@ R['POST register'] = async (req, res, b) => {
   const { error: e2 } = await sb.from('users').insert({ id: cu.user.id, email: String(b.email).toLowerCase(), name: b.name, referred_by: parent, phone: ph, country_code: cc });
   if (e2) { await sb.auth.admin.deleteUser(cu.user.id); return send(res, 400, { error: e2.message }); }
   const { data: pu } = await sb.from('users').select('public_id,ref_code').eq('id', cu.user.id).single();
+  audit('user:' + String(b.email).toLowerCase(), 'user.register', { referred: !!parent });
   return send(res, 200, { ok: true, user_id: pu ? pu.public_id : null, ref_code: pu ? pu.ref_code : null });
 };
 R['POST referrer'] = async (req, res, b) => {
@@ -52,13 +94,16 @@ R['POST login'] = async (req, res, b) => {
 };
 R['GET me'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
+  await runBot(u.id).catch(() => 0);
   const today = new Date(); today.setUTCHours(0, 0, 0, 0);
-  const [prof, bal, cyc, cnt, lim] = await Promise.all([
-    sb.from('users').select('public_id,name,email,phone,country_code,ref_code,auto_bot,created_at,activated_at').eq('id', u.id).single(), balances(u.id),
+  const [prof, bal, cyc, cnt, lim, botRows] = await Promise.all([
+    sb.from('users').select('public_id,name,email,phone,country_code,ref_code,auto_bot,bot_enabled,created_at,activated_at').eq('id', u.id).single(), balances(u.id),
     sb.from('cycles').select('*').eq('user_id', u.id).order('created_at', { ascending: false }),
     sb.from('decisions').select('id', { count: 'exact', head: true }).eq('user_id', u.id).gte('submitted_at', today.toISOString()),
-    sb.rpc('daily_limit', { p_user: u.id })]);
-  return send(res, 200, { user: prof.data, balances: bal, cycles: cyc.data, decisions_today: cnt.count || 0, daily_limit: lim.data || 0 });
+    sb.rpc('daily_limit', { p_user: u.id }),
+    sb.from('decisions').select('submitted_at').eq('user_id', u.id).eq('by_bot', true).order('submitted_at', { ascending: false }).limit(200)]);
+  const br = botRows.data || [], botToday = br.filter(r => new Date(r.submitted_at) >= today).length;
+  return send(res, 200, { user: prof.data, balances: bal, cycles: cyc.data, decisions_today: cnt.count || 0, daily_limit: lim.data || 0, bot: { owned: !!(prof.data && prof.data.auto_bot), enabled: !!(prof.data && prof.data.bot_enabled), today: botToday, total: br.length, last: br.slice(0, 6).map(r => r.submitted_at) } });
 };
 R['GET tasks'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -94,6 +139,7 @@ R['POST cycle'] = async (req, res, b) => {
   const { data, error } = await sb.from('cycles').insert({ user_id: u.id, principal, lock_days: lock, lock_bonus_pct: bonus || 0,
     lock_until: lock ? new Date(Date.now() + lock * 864e5).toISOString() : null }).select().single();
   if (error) return send(res, 400, { error: error.message });
+  audit('user:' + u.email, 'package.activate', { principal, lock_days: lock });
   return send(res, 200, { cycle: data });
 };
 R['POST withdraw'] = async (req, res, b) => {
@@ -104,6 +150,7 @@ R['POST withdraw'] = async (req, res, b) => {
   const { error } = await sb.from('ledger').insert({ user_id: u.id, kind: b.wallet === 'deposit' ? 'deposit_withdrawal' : 'earnings_withdrawal', amount: -amount, note: 'payout pending' });
   if (error) return send(res, 400, { error: error.message });
   await sb.from('withdrawal_requests').insert({ user_id: u.id, wallet: b.wallet, amount, address });
+  audit('user:' + u.email, 'withdrawal.request', { amount, wallet: b.wallet });
   return send(res, 200, { ok: true, note: 'Withdrawal request recorded; the admin will send the payout' });
 };
 R['POST change-password'] = async (req, res, b) => {
@@ -113,6 +160,27 @@ R['POST change-password'] = async (req, res, b) => {
   if (e1) return send(res, 400, { error: 'Current password is incorrect' });
   const { error } = await sb.auth.admin.updateUserById(u.id, { password: String(b.new_password) });
   return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true });
+};
+R['POST bot/purchase'] = async (req, res) => {
+  const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
+  const { data: pr } = await sb.from('users').select('auto_bot').eq('id', u.id).single();
+  if (pr && pr.auto_bot) return send(res, 400, { error: 'Auto Decision Bot is already active' });
+  const bal = await balances(u.id);
+  const { data: act } = await sb.from('cycles').select('principal').eq('user_id', u.id).eq('status', 'active');
+  const committed = (act || []).reduce((s, c) => s + Number(c.principal), 0);
+  if (Number(bal.deposit_balance) - committed < BOT_FEE) return send(res, 400, { error: 'You need $' + BOT_FEE + ' of free deposit balance (not in an active package) to buy the bot' });
+  const { error } = await sb.from('ledger').insert({ user_id: u.id, kind: 'bot_fee', amount: -BOT_FEE, note: 'Auto Decision Bot' });
+  if (error) return send(res, 400, { error: error.message });
+  await sb.from('users').update({ auto_bot: true, bot_enabled: true }).eq('id', u.id);
+  audit('user:' + u.email, 'bot.purchase', { fee: BOT_FEE });
+  const n = await runBot(u.id).catch(() => 0);
+  return send(res, 200, { ok: true, submitted: n });
+};
+R['POST bot/toggle'] = async (req, res, b) => {
+  const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
+  await sb.from('users').update({ bot_enabled: !!b.enabled }).eq('id', u.id).eq('auto_bot', true);
+  if (b.enabled) await runBot(u.id).catch(() => 0);
+  return send(res, 200, { ok: true });
 };
 R['GET config'] = async (req, res) => {
   const { data } = await sb.from('app_settings').select('key,value').in('key', ['deposit_address', 'deposit_network']);
@@ -125,6 +193,7 @@ R['POST deposit-request'] = async (req, res, b) => {
   if (!(amount >= 5 && amount <= 5000) || tx.length < 8) return send(res, 400, { error: 'amount (5-5000) and a transaction hash are required' });
   const { error } = await sb.from('deposit_requests').insert({ user_id: u.id, amount, tx_hash: tx });
   if (error) return send(res, 400, { error: /duplicate/.test(error.message) ? 'This transaction hash was already submitted' : error.message });
+  audit('user:' + u.email, 'deposit.request', { amount, tx });
   return send(res, 200, { ok: true, note: 'Deposit submitted. It is credited after the admin verifies the transaction' });
 };
 R['GET history'] = async (req, res) => {
@@ -156,11 +225,12 @@ R['GET team'] = async (req, res) => {
 };
 
 // ── ADMIN ROUTES (header: x-admin-key) ─────────────────────────────────
-R['POST admin/client'] = async (req, res, b) => { const { data, error } = await sb.from('clients').insert({ name: b.name, contract_ref: b.contract_ref }).select().single(); return error ? send(res, 400, { error: error.message }) : send(res, 200, data); };
-R['POST admin/payment'] = async (req, res, b) => { const { data, error } = await sb.from('client_payments').insert({ client_id: b.client_id, amount: b.amount, bank_ref: b.bank_ref }).select().single(); return error ? send(res, 400, { error: error.message }) : send(res, 200, data); };
-R['POST admin/verify'] = async (req, res, b) => { const { error } = await sb.from('client_payments').update({ verified: true }).eq('id', b.payment_id); return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true }); };
+R['POST admin/client'] = async (req, res, b) => { audit(actorOf(req), 'client.create', { key: b.key, id: b.task_id || b.payment_id || b.client_id, amount: b.amount }); const { data, error } = await sb.from('clients').insert({ name: b.name, contract_ref: b.contract_ref }).select().single(); return error ? send(res, 400, { error: error.message }) : send(res, 200, data); };
+R['POST admin/payment'] = async (req, res, b) => { audit(actorOf(req), 'payment.record', { key: b.key, id: b.task_id || b.payment_id || b.client_id, amount: b.amount }); const { data, error } = await sb.from('client_payments').insert({ client_id: b.client_id, amount: b.amount, bank_ref: b.bank_ref }).select().single(); return error ? send(res, 400, { error: error.message }) : send(res, 200, data); };
+R['POST admin/verify'] = async (req, res, b) => { audit(actorOf(req), 'payment.verify', { key: b.key, id: b.task_id || b.payment_id || b.client_id, amount: b.amount }); const { error } = await sb.from('client_payments').update({ verified: true }).eq('id', b.payment_id); return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true }); };
 R['POST admin/deposit'] = async (req, res, b) => { const { error } = await sb.from('ledger').insert({ user_id: b.user_id, kind: 'deposit', amount: Number(b.amount), note: b.tx_ref }); return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true }); };
-R['POST admin/task'] = async (req, res, b) => { const { data, error } = await sb.from('decision_tasks').insert({ client_id: b.client_id, question: b.question, options: b.options, value_per_decision: b.value_per_decision, closes_at: b.closes_at || null }).select().single(); return error ? send(res, 400, { error: error.message }) : send(res, 200, data); };
+R['POST admin/task'] = async (req, res, b) => { const { data, error } = await sb.from('decision_tasks').insert({ client_id: b.client_id, question: b.question, options: b.options, value_per_decision: b.value_per_decision, closes_at: b.closes_at || null }).select().single(); if (!error) { audit(actorOf(req), 'task.publish', { id: data.id }); await runBotAll(); }
+  return error ? send(res, 400, { error: error.message }) : send(res, 200, data); };
 
 R['GET admin/requests'] = async (req, res) => {
   const [d, w] = await Promise.all([sb.from('deposit_requests').select('*').eq('status', 'pending').order('created_at'), sb.from('withdrawal_requests').select('*').eq('status', 'pending').order('created_at')]);
@@ -172,14 +242,15 @@ R['POST admin/approve-deposit'] = async (req, res, b) => {
   const { error } = await sb.from('ledger').insert({ user_id: r.user_id, kind: 'deposit', amount: r.amount, note: r.tx_hash });
   if (error) return send(res, 400, { error: error.message });
   await sb.from('deposit_requests').update({ status: 'approved', reviewed_at: new Date().toISOString() }).eq('id', r.id);
+  audit(actorOf(req), 'deposit.approve', { id: r.id, amount: r.amount, user: r.user_id });
   return send(res, 200, { ok: true });
 };
-R['POST admin/reject-deposit'] = async (req, res, b) => { await sb.from('deposit_requests').update({ status: 'rejected', reviewed_at: new Date().toISOString() }).eq('id', b.id).eq('status', 'pending'); return send(res, 200, { ok: true }); };
-R['POST admin/paid-withdrawal'] = async (req, res, b) => { await sb.from('withdrawal_requests').update({ status: 'paid', tx_hash: b.tx_hash || null, reviewed_at: new Date().toISOString() }).eq('id', b.id).eq('status', 'pending'); return send(res, 200, { ok: true }); };
-R['POST admin/setting'] = async (req, res, b) => { const { error } = await sb.from('app_settings').upsert({ key: b.key, value: String(b.value) }); return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true }); };
+R['POST admin/reject-deposit'] = async (req, res, b) => { audit(actorOf(req), 'deposit.reject', { id: b.id }); await sb.from('deposit_requests').update({ status: 'rejected', reviewed_at: new Date().toISOString() }).eq('id', b.id).eq('status', 'pending'); return send(res, 200, { ok: true }); };
+R['POST admin/paid-withdrawal'] = async (req, res, b) => { audit(actorOf(req), 'withdrawal.paid', { id: b.id, tx: b.tx_hash }); await sb.from('withdrawal_requests').update({ status: 'paid', tx_hash: b.tx_hash || null, reviewed_at: new Date().toISOString() }).eq('id', b.id).eq('status', 'pending'); return send(res, 200, { ok: true }); };
+R['POST admin/setting'] = async (req, res, b) => { audit(actorOf(req), 'setting.change', { key: b.key, id: b.task_id || b.payment_id || b.client_id, amount: b.amount }); const { error } = await sb.from('app_settings').upsert({ key: b.key, value: String(b.value) }); return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true }); };
 
 // Close a task: accuracy = agreement with crowd majority; pay rewards + 10-level bonuses (only if funded by verified client revenue)
-R['POST admin/close'] = async (req, res, b) => {
+R['POST admin/close'] = async (req, res, b) => { audit(actorOf(req), 'task.close', { key: b.key, id: b.task_id || b.payment_id || b.client_id, amount: b.amount });
   const { data: task } = await sb.from('decision_tasks').select('*').eq('id', b.task_id).single();
   await sb.from('decision_tasks').update({ closes_at: new Date().toISOString() }).eq('id', task.id);
   const { data: decs } = await sb.from('decisions').select('id,user_id,answer,confidence').eq('task_id', task.id);
@@ -218,6 +289,65 @@ R['POST admin/close'] = async (req, res, b) => {
   }
   return send(res, 200, { majority_answer: maj, decisions_scored: scored, rewards_paid: +paid.toFixed(6), referral_bonuses_paid: +bonuses.toFixed(6), stopped });
 };
+
+// ---------- Admin accounts ----------
+R['POST auth/admin-setup'] = async (req, res, b) => {
+  if (!process.env.ADMIN_KEY || !safeEq(req.headers['x-admin-key'] || '', process.env.ADMIN_KEY)) return send(res, 403, { error: 'Setup key is wrong' });
+  const email = String(b.email || '').trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return send(res, 400, { error: 'Valid email required' });
+  if (String(b.password || '').length < 10) return send(res, 400, { error: 'Password must be at least 10 characters' });
+  const { error } = await sb.from('admin_users').upsert({ email, pw_hash: hashPw(String(b.password)) }, { onConflict: 'email' });
+  if (error) return send(res, 400, { error: error.message });
+  audit('admin:' + email, 'admin.setup', null);
+  return send(res, 200, { ok: true });
+};
+R['POST auth/admin-login'] = async (req, res, b) => {
+  const email = String(b.email || '').trim().toLowerCase();
+  const { data } = await sb.from('admin_users').select('pw_hash').eq('email', email).maybeSingle();
+  const ok = data ? checkPw(b.password, data.pw_hash) : (checkPw('x', hashPw('y')), false);
+  if (!ok) { audit('unknown:' + email, 'admin.login_failed', null); return send(res, 401, { error: 'Wrong email or password' }); }
+  audit('admin:' + email, 'admin.login', null);
+  return send(res, 200, { token: signToken({ email, exp: Date.now() + 8 * 3600e3 }), email });
+};
+R['GET admin/overview'] = async (req, res) => {
+  const day = new Date(Date.now() - 86400e3).toISOString(), wk = new Date(Date.now() - 7 * 86400e3).toISOString();
+  const cnt = (t, f) => { let q = sb.from(t).select('id', { count: 'exact', head: true }); return (f ? f(q) : q).then(r => r.count || 0); };
+  const sum = (rows, k) => (rows || []).reduce((a, r) => a + Number(r[k] || 0), 0);
+  const [users, users24, active, lg, dr, wr, cyc, tasks, openTasks, bots, dec24, audits] = await Promise.all([
+    cnt('users'), cnt('users', q => q.gte('created_at', day)), cnt('users', q => q.not('activated_at', 'is', null)),
+    sb.from('ledger').select('kind,amount,created_at').limit(50000),
+    sb.from('deposit_requests').select('amount,status'), sb.from('withdrawal_requests').select('amount,status'),
+    sb.from('cycles').select('principal,earned,status').limit(50000),
+    cnt('decision_tasks'), cnt('decision_tasks', q => q.or('closes_at.is.null,closes_at.gt.' + new Date().toISOString())),
+    cnt('users', q => q.eq('auto_bot', true)), cnt('decisions', q => q.gte('submitted_at', day)),
+    sb.from('audit_log').select('*').order('at', { ascending: false }).limit(25)]);
+  const L = lg.data || [], by = k => L.filter(r => r.kind === k);
+  const depTotal = sum(by('deposit'), 'amount'), depWeek = sum(by('deposit').filter(r => r.created_at >= wk), 'amount');
+  const wdTotal = -(sum(by('deposit_withdrawal'), 'amount') + sum(by('earnings_withdrawal'), 'amount'));
+  const activeCyc = (cyc.data || []).filter(c => c.status === 'active');
+  return send(res, 200, {
+    users, users_24h: users24, active_members: active,
+    deposit_volume: depTotal, deposit_volume_7d: depWeek, withdrawal_volume: wdTotal,
+    pending_deposits: (dr.data || []).filter(r => r.status === 'pending').length, pending_deposit_amount: sum((dr.data || []).filter(r => r.status === 'pending'), 'amount'),
+    pending_withdrawals: (wr.data || []).filter(r => r.status === 'pending').length, pending_withdrawal_amount: sum((wr.data || []).filter(r => r.status === 'pending'), 'amount'),
+    aum: sum(activeCyc, 'principal'), active_cycles: activeCyc.length, rewards_paid: sum(by('decision_reward'), 'amount'), referral_paid: sum(by('referral_bonus'), 'amount'),
+    tasks, open_tasks: openTasks, bot_users: bots, decisions_24h: dec24, audit: audits.data || [] });
+};
+R['GET admin/users'] = async (req, res) => {
+  const q = String(req.query.q || '').trim().replace(/[,()%]/g, '');
+  let qq = sb.from('users').select('id,public_id,name,email,phone,country_code,auto_bot,created_at,activated_at').order('created_at', { ascending: false }).limit(100);
+  if (q) qq = qq.or('email.ilike.%' + q + '%,name.ilike.%' + q + '%,phone.ilike.%' + q + '%');
+  const { data } = await qq; const ids = (data || []).map(u => u.id);
+  const { data: bal } = ids.length ? await sb.from('balances').select('*').in('user_id', ids) : { data: [] };
+  const bm = {}; (bal || []).forEach(b => { bm[b.user_id] = b; });
+  return send(res, 200, { users: (data || []).map(u => ({ uid: 'ADCE-' + String(u.public_id).padStart(6, '0'), name: u.name, email: u.email, mobile: (u.country_code || '') + ' ' + (u.phone || ''), bot: u.auto_bot, registered: u.created_at, activated: u.activated_at, deposit: +(bm[u.id] ? bm[u.id].deposit_balance : 0), earnings: +(bm[u.id] ? bm[u.id].earnings_balance : 0) })) });
+};
+R['GET admin/audit'] = async (req, res) => { const { data } = await sb.from('audit_log').select('*').order('at', { ascending: false }).limit(200); return send(res, 200, { audit: data || [] }); };
+R['GET admin/history'] = async (req, res) => {
+  const [d, w] = await Promise.all([sb.from('deposit_requests').select('*').neq('status', 'pending').order('created_at', { ascending: false }).limit(50), sb.from('withdrawal_requests').select('*').neq('status', 'pending').order('created_at', { ascending: false }).limit(50)]);
+  return send(res, 200, { deposits: d.data || [], withdrawals: w.data || [] });
+};
+R['POST admin/run-bots'] = async (req, res) => { const n = await runBotAll(); audit(actorOf(req), 'bots.run', { decisions: n }); return send(res, 200, { ok: true, decisions: n }); };
 
 module.exports = async (req, res) => {
   try {
