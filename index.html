@@ -2697,7 +2697,11 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       let reg = null;
       if (authMode === 'reg') {
         const name = $id('f-name').value.trim(); if (name.length < 2) return err('Enter your name');
-        reg = await api('POST', 'register', { email, password: pw, name, ref: $id('f-ref').value.trim() });
+        const phone = $id('f-phone').value.replace(/[\s-]/g, ''), cc = $id('f-cc').value, ref = $id('f-ref').value.trim();
+        if (!/^\d{6,14}$/.test(phone)) return err('Enter a valid mobile number');
+        if (ref && window.refState === 'checking') return err('Please wait, verifying referral code');
+        if (ref && window.refState !== 'ok') return err('Invalid referral code. Fix or clear it to continue');
+        reg = await api('POST', 'register', { email, password: pw, name, ref, country_code: cc, phone });
       }
       const lg = await api('POST', 'login', { email, password: pw }); setTok(lg.token);
       const go = async () => { currentUser = email; $id('auth-screen').style.display = 'none'; $id('f-pass').value = ''; await window.loadUser(email); showToast('Welcome!'); };
@@ -2855,6 +2859,127 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     try { await api('POST', 'change-password', { old_password: o, new_password: n }); ['sc-old', 'sc-new', 'sc-conf'].forEach(i => { $id(i).value = ''; }); showToast('✅ Password updated'); }
     catch (e) { showToast('⚠️ ' + e.message); }
   };
+
+  // ── Countries (dial codes) for the registration form ──
+  const COUNTRIES = 'Afghanistan|+93,Albania|+355,Algeria|+213,American Samoa|+1684,Andorra|+376,Angola|+244,Anguilla|+1264,Antigua and Barbuda|+1268,Argentina|+54,Armenia|+374,Aruba|+297,Australia|+61,Austria|+43,Azerbaijan|+994,Bahamas|+1242,Bahrain|+973,Bangladesh|+880,Barbados|+1246,Belarus|+375,Belgium|+32,Belize|+501,Benin|+229,Bermuda|+1441,Bhutan|+975,Bolivia|+591,Bosnia and Herzegovina|+387,Botswana|+267,Brazil|+55,British Virgin Islands|+1284,Brunei|+673,Bulgaria|+359,Burkina Faso|+226,Burundi|+257,Cambodia|+855,Cameroon|+237,Canada|+1,Cape Verde|+238,Cayman Islands|+1345,Central African Republic|+236,Chad|+235,Chile|+56,China|+86,Colombia|+57,Comoros|+269,Congo (DRC)|+243,Congo (Republic)|+242,Cook Islands|+682,Costa Rica|+506,Croatia|+385,Cuba|+53,Curacao|+599,Cyprus|+357,Czech Republic|+420,Denmark|+45,Djibouti|+253,Dominica|+1767,Dominican Republic|+1809,Ecuador|+593,Egypt|+20,El Salvador|+503,Equatorial Guinea|+240,Eritrea|+291,Estonia|+372,Eswatini|+268,Ethiopia|+251,Falkland Islands|+500,Faroe Islands|+298,Fiji|+679,Finland|+358,France|+33,French Guiana|+594,French Polynesia|+689,Gabon|+241,Gambia|+220,Georgia|+995,Germany|+49,Ghana|+233,Gibraltar|+350,Greece|+30,Greenland|+299,Grenada|+1473,Guadeloupe|+590,Guam|+1671,Guatemala|+502,Guinea|+224,Guinea-Bissau|+245,Guyana|+592,Haiti|+509,Honduras|+504,Hong Kong|+852,Hungary|+36,Iceland|+354,India|+91,Indonesia|+62,Iran|+98,Iraq|+964,Ireland|+353,Israel|+972,Italy|+39,Ivory Coast|+225,Jamaica|+1876,Japan|+81,Jordan|+962,Kazakhstan|+7,Kenya|+254,Kiribati|+686,Kosovo|+383,Kuwait|+965,Kyrgyzstan|+996,Laos|+856,Latvia|+371,Lebanon|+961,Lesotho|+266,Liberia|+231,Libya|+218,Liechtenstein|+423,Lithuania|+370,Luxembourg|+352,Macau|+853,Madagascar|+261,Malawi|+265,Malaysia|+60,Maldives|+960,Mali|+223,Malta|+356,Marshall Islands|+692,Martinique|+596,Mauritania|+222,Mauritius|+230,Mexico|+52,Micronesia|+691,Moldova|+373,Monaco|+377,Mongolia|+976,Montenegro|+382,Montserrat|+1664,Morocco|+212,Mozambique|+258,Myanmar|+95,Namibia|+264,Nauru|+674,Nepal|+977,Netherlands|+31,New Caledonia|+687,New Zealand|+64,Nicaragua|+505,Niger|+227,Nigeria|+234,North Korea|+850,North Macedonia|+389,Norway|+47,Oman|+968,Pakistan|+92,Palau|+680,Palestine|+970,Panama|+507,Papua New Guinea|+675,Paraguay|+595,Peru|+51,Philippines|+63,Poland|+48,Portugal|+351,Puerto Rico|+1787,Qatar|+974,Reunion|+262,Romania|+40,Russia|+7,Rwanda|+250,Saint Kitts and Nevis|+1869,Saint Lucia|+1758,Saint Vincent|+1784,Samoa|+685,San Marino|+378,Sao Tome and Principe|+239,Saudi Arabia|+966,Senegal|+221,Serbia|+381,Seychelles|+248,Sierra Leone|+232,Singapore|+65,Slovakia|+421,Slovenia|+386,Solomon Islands|+677,Somalia|+252,South Africa|+27,South Korea|+82,South Sudan|+211,Spain|+34,Sri Lanka|+94,Sudan|+249,Suriname|+597,Sweden|+46,Switzerland|+41,Syria|+963,Taiwan|+886,Tajikistan|+992,Tanzania|+255,Thailand|+66,Timor-Leste|+670,Togo|+228,Tonga|+676,Trinidad and Tobago|+1868,Tunisia|+216,Turkey|+90,Turkmenistan|+993,Turks and Caicos|+1649,Tuvalu|+688,Uganda|+256,Ukraine|+380,United Arab Emirates|+971,United Kingdom|+44,United States|+1,Uruguay|+598,Uzbekistan|+998,Vanuatu|+678,Vatican City|+379,Venezuela|+58,Vietnam|+84,Yemen|+967,Zambia|+260,Zimbabwe|+263'.split(',').map(x => x.split('|'));
+  (function regForm() {
+    const rf = $id('reg-fields'), nm = $id('f-name'), rc = $id('f-ref');
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px';
+    const sel = document.createElement('select'); sel.className = 'auth-in'; sel.id = 'f-cc'; sel.style.cssText = 'flex:0 0 46%;min-width:0';
+    COUNTRIES.forEach(c => { const o = new Option(c[0] + ' (' + c[1] + ')', c[1]); sel.add(o); });
+    sel.value = '+91';
+    const ph = document.createElement('input'); ph.className = 'auth-in'; ph.id = 'f-phone'; ph.type = 'tel'; ph.inputMode = 'numeric'; ph.placeholder = 'Mobile number'; ph.style.cssText = 'flex:1;min-width:0';
+    row.appendChild(sel); row.appendChild(ph); nm.after(row);
+    rc.placeholder = 'Referral code (optional)'; rc.autocomplete = 'off';
+    const st = document.createElement('div'); st.id = 'ref-status'; st.style.cssText = 'font-size:12px;min-height:16px;margin:-2px 0 6px'; rc.after(st);
+    let tm = null, seq = 0;
+    window.refState = 'none';   // none | ok | bad | checking
+    window.verifyRef = function () {
+      const v = rc.value.trim(); clearTimeout(tm);
+      if (!v) { window.refState = 'none'; st.textContent = ''; return; }
+      window.refState = 'checking'; st.style.color = 'var(--muted)'; st.textContent = 'Checking...';
+      tm = setTimeout(async () => {
+        const my = ++seq;
+        try { const r = await api('POST', 'referrer', { code: v }); if (my !== seq) return;
+          if (r.valid) { window.refState = 'ok'; st.style.color = 'var(--green)'; st.textContent = '✓ Verified. Referred by ' + r.name; }
+          else { window.refState = 'bad'; st.style.color = 'var(--red)'; st.textContent = '✗ Invalid referral code'; }
+        } catch (e) { if (my !== seq) return; window.refState = 'bad'; st.style.color = 'var(--red)'; st.textContent = 'Could not verify. Try again.'; }
+      }, 350);
+    };
+    rc.addEventListener('input', window.verifyRef);
+    if (rc.value.trim()) window.verifyRef();
+  })();
+
+  // ── Generic modal ──
+  function modal(title, html) {
+    const old = $id('live-modal'); if (old) old.remove();
+    const m = document.createElement('div'); m.id = 'live-modal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px';
+    m.innerHTML = '<div class="auth-card" style="max-height:82vh;overflow-y:auto;width:100%;max-width:420px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div style="font-size:16px;font-weight:700">' + esc(title) + '</div><button id="live-modal-x" style="background:var(--card2);border:.5px solid var(--border);color:var(--muted);width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:16px">✕</button></div>' + html + '</div>';
+    document.body.appendChild(m); $id('live-modal-x').onclick = () => m.remove(); m.addEventListener('click', e => { if (e.target === m) m.remove(); });
+  }
+  const dt = x => x ? new Date(x).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+  const dtt = x => x ? new Date(x).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  const chip = (t, c) => '<span style="font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:20px;background:' + c + '22;color:' + c + '">' + esc(t) + '</span>';
+  const stColor = { pending: 'var(--amber)', approved: 'var(--green)', paid: 'var(--green)', rejected: 'var(--red)', active: 'var(--green)', complete: 'var(--blue)' };
+  const short = s => s && s.length > 16 ? s.slice(0, 8) + '...' + s.slice(-6) : (s || '');
+  const empty = t => '<div style="font-size:12px;color:var(--muted);text-align:center;padding:12px 0">' + t + '</div>';
+  let H = { deposits: [], withdrawals: [], packages: [] }, T = { levels: {}, direct: [], total: 0, earned: 0 };
+  const _rl = refreshLive;   // keep a handle; wrap to capture history/team
+  refreshLive = async function () {
+    await _rl();
+    try { const [h, t] = await Promise.all([api('GET', 'history'), api('GET', 'team')]); H = h; T = t; } catch (e) {}
+  };
+
+  // ── Account status (Inactive until a package is activated) ──
+  function renderStatus() {
+    const on = !!(me && me.user && me.user.activated_at);
+    const chipEl = document.querySelector('.profile-chip');
+    if (chipEl) { chipEl.textContent = on ? 'ACTIVE MEMBER' : 'INACTIVE'; chipEl.style.color = on ? '' : 'var(--amber)'; chipEl.style.background = on ? '' : 'rgba(245,158,11,.14)'; chipEl.style.borderColor = on ? '' : 'rgba(245,158,11,.4)'; }
+    let b = $id('acct-status');
+    if (!b) { b = document.createElement('div'); b.id = 'acct-status'; const first = document.querySelector('#pg-home > div'); if (first) first.prepend(b); }
+    b.style.cssText = 'padding:11px 13px;border-radius:12px;font-size:12.5px;line-height:1.6;border:.5px solid ' + (on ? 'rgba(16,185,129,.35)' : 'rgba(245,158,11,.4)') + ';background:' + (on ? 'rgba(16,185,129,.08)' : 'rgba(245,158,11,.08)') + ';color:' + (on ? 'var(--green)' : 'var(--amber)');
+    b.innerHTML = on ? '✅ <b>Active Member</b> · activated ' + dt(me.user.activated_at)
+      : '⏳ <b>Account Inactive</b>. Activate a package to become an Active Member. <span style="text-decoration:underline;cursor:pointer" onclick="switchPage(\'recharge\')">Activate now →</span>';
+    const p = me && me.user; if (p) { const row = $id('profile-contact'); const txt = (p.phone ? (p.country_code || '') + ' ' + p.phone : '') ; if (row) row.textContent = txt; }
+  }
+
+  // ── Home: recent transactions (live) ──
+  function renderHomeRecent() {
+    const card = [...document.querySelectorAll('#pg-home .card')].find(c => /Recent (Earnings|Transactions)/.test(c.textContent) && c.querySelector('.sec-title'));
+    if (!card) return;
+    const t = card.querySelector('.sec-title'); if (t) t.textContent = 'Recent Transactions';
+    card.querySelectorAll('.earn-item').forEach(e => e.remove());
+    let box = $id('home-recent'); if (!box) { box = document.createElement('div'); box.id = 'home-recent'; card.appendChild(box); }
+    const items = historyData.slice(0, 5);
+    box.innerHTML = items.length ? items.map(h => '<div class="earn-item"><div class="ei-left"><div class="ei-icon" style="background:rgba(59,130,246,0.12)">' + h.icon + '</div><div><div class="ei-title">' + esc(h.title) + '</div><div class="ei-sub">' + esc(h.sub) + '</div></div></div><div class="ei-amt" style="color:' + h.color + '">' + esc(h.amt) + '</div></div>').join('') : empty('No transactions yet');
+  }
+
+  // ── Withdrawal / Recharge history ──
+  function histCard(id, pageId, title) {
+    let c = $id(id);
+    if (!c) { c = document.createElement('div'); c.id = id; c.className = 'card'; const host = document.querySelector('#' + pageId + ' > div'); if (host) host.appendChild(c); }
+    c.innerHTML = '<div class="sec-title" style="margin-bottom:10px">' + title + '</div><div class="hbody"></div>'; return c.querySelector('.hbody');
+  }
+  const hrow = (l1, l2, amt, status) => '<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:.5px solid var(--border)"><div style="min-width:0"><div style="font-size:13px;font-weight:600">' + l1 + '</div><div style="font-size:11px;color:var(--muted);word-break:break-all;margin-top:2px">' + l2 + '</div></div><div style="text-align:right;flex-shrink:0"><div style="font-family:var(--mono);font-weight:700;font-size:13px">' + amt + '</div><div style="margin-top:4px">' + status + '</div></div></div>';
+  function renderLiveLists() {
+    renderStatus(); renderHomeRecent();
+    const w = histCard('wd-hist', 'pg-withdraw', 'Withdrawal History');
+    w.innerHTML = H.withdrawals.length ? H.withdrawals.map(r => hrow('Withdrawal (' + esc(r.wallet) + ')', dtt(r.created_at) + '<br>To ' + esc(short(r.address)) + (r.tx_hash ? '<br>Tx ' + esc(short(r.tx_hash)) : ''), '$' + Number(r.amount).toFixed(2), chip(r.status.toUpperCase(), stColor[r.status] || 'var(--muted)'))).join('') : empty('No withdrawals yet');
+    const r = histCard('rc-hist', 'pg-recharge', 'Recharge History');
+    const rows = [...H.deposits.map(d => ({ at: d.created_at, h: hrow('Deposit', dtt(d.created_at) + (d.tx_hash ? '<br>Tx ' + esc(short(d.tx_hash)) : ''), '$' + Number(d.amount).toFixed(2), chip(d.status.toUpperCase(), stColor[d.status] || 'var(--muted)')) })),
+      ...H.packages.map(p => ({ at: p.created_at, h: hrow('Package activation', dtt(p.created_at) + (p.lock_days ? '<br>Locked ' + p.lock_days + ' days' : '<br>No lock'), '$' + Number(p.principal).toFixed(2), chip(p.status.toUpperCase(), stColor[p.status] || 'var(--muted)')) }))].sort((a, b) => new Date(b.at) - new Date(a.at));
+    r.innerHTML = rows.length ? rows.map(x => x.h).join('') : empty('No recharges yet');
+  }
+  const _ra = window.refreshAll; window.refreshAll = function () { _ra(); renderLiveLists(); };
+  const _uhd2 = window.updateHomeDashboard; window.updateHomeDashboard = function () { _uhd2(); try { renderHomeRecent(); } catch (e) {} };
+
+  // ── Team: My Referrals + clickable levels ──
+  function memberRows(list, contact) {
+    return list.length ? list.map(m => '<div style="padding:10px 0;border-top:.5px solid var(--border);font-size:12.5px;line-height:1.7"><div style="font-weight:700;font-size:13.5px">' + esc(m.name) + ' <span style="color:var(--muted);font-weight:500">· ID ' + esc('ADCE-' + String(m.uid).padStart(6, '0')) + '</span></div>'
+      + (contact ? '<div>✉️ ' + esc(m.email || '—') + '</div><div>📱 ' + esc(m.phone || '—') + '</div>' : '')
+      + '<div style="color:var(--muted)">Registered: ' + dt(m.registered) + '</div><div style="color:var(--muted)">Activated: ' + (m.activated ? dt(m.activated) : 'Not activated') + '</div></div>').join('') : empty('No members yet');
+  }
+  window.showDirect = function () { modal('My Referrals (' + T.direct.length + ')', memberRows(T.direct, true)); };
+  window.showLevel = function (l) { const o = T.levels[l]; modal('Level ' + l + ' (' + (o ? o.members : 0) + ' members)', memberRows(o ? o.list : [], false)); };
+  window.renderTeam = function () {
+    const host = document.querySelector('#pg-team > div');
+    let top = $id('tm-direct');
+    if (!top) { top = document.createElement('div'); top.id = 'tm-direct'; top.className = 'card'; host.prepend(top); }
+    top.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><div class="c-label">My Referrals</div><div class="c-val blue" style="margin-top:2px">' + T.direct.length + '</div><div class="c-sub">Direct referrals (Level 1)</div></div><button class="big-btn" style="width:auto;padding:11px 18px;margin:0" onclick="showDirect()">View List</button></div>';
+    const el = $id('team-list');
+    el.innerHTML = teamData.map(t => { const o = T.levels[t.l] || { members: 0, active: 0 };
+      return '<div class="team-item" style="cursor:pointer" onclick="showLevel(' + t.l + ')"><div class="team-lv-badge" style="background:' + t.c + '22;color:' + t.c + '">L' + t.l + '</div><div class="team-info"><div class="team-name">Level ' + t.l + ' <span style="font-size:10px;color:var(--muted);font-weight:400;">' + t.pct + '% of earnings</span></div><div class="team-count">' + o.members + ' member' + (o.members !== 1 ? 's' : '') + ' · ' + o.active + ' active</div></div><div style="color:var(--muted);font-size:18px">›</div></div>'; }).join('')
+      + '<div style="display:flex;justify-content:space-between;padding:11px 0 0;border-top:.5px solid var(--border);margin-top:4px;"><span style="font-size:12px;font-weight:600;color:var(--muted);">Total Team Income (all time)</span><span style="font-size:14px;font-weight:700;font-family:var(--mono);color:var(--green);">$' + Number(T.earned || 0).toFixed(2) + '</span></div>';
+    const cb = [...document.querySelectorAll('#pg-team button')].find(b => /Copy Referral Link/.test(b.textContent)); if (cb) cb.onclick = window.copyRef;
+  };
+  window.copyRef = async function () {
+    const code = (me && me.user && me.user.ref_code) || ''; const link = 'https://t.me/ADCE_DecisionBot?start=' + code;
+    try { await navigator.clipboard.writeText(link); } catch (e) { const t = document.createElement('textarea'); t.value = link; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    showToast('🔗 Referral link copied');
+  };
+  window.setWdAmt = function (v) { $id('wd-amt').value = (String(v) === '92.80' ? state.profit.toFixed(2) : v); };
+  const _syl = window.syncLabels; window.syncLabels = function () { _syl(); setTxt('tm-members', String(T.total || 0)); };
 
   // ── Boot: restore session ──
   if (tok()) { $id('auth-screen').style.display = 'none'; currentUser = 'live'; window.loadUser(); }
