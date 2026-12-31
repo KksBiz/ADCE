@@ -2713,7 +2713,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     const act = (me.cycles || []).find(c => c.status === 'active');
     const keepExtra = state.extra, keepAmt = state.selectedAmt, keepLock = state.activeLock;
     Object.assign(state, freshState());
-    state.extra = keepExtra; if (keepAmt) state.selectedAmt = keepAmt; state.activeLock = keepLock || null;
+    state.scores = { accuracy: 0, confidence: 0, participation: 0 }; state.extra = keepExtra; if (keepAmt) state.selectedAmt = keepAmt; state.activeLock = keepLock || null;
     const earnBal = Number(me.balances.earnings_balance || 0), depBal = Number(me.balances.deposit_balance || 0);
     state.profit = +earnBal.toFixed(2); state.depositBalance = +depBal.toFixed(2);
     state.cycleNum = (me.cycles || []).length;
@@ -2837,6 +2837,24 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   // ── Auto Bot is not available yet (no fake purchases) ──
   window.purchaseAutoBot = window.activateAutoBot = function () { try { closeBotModal(); } catch (e) {} showToast('🤖 Auto Decision Bot launches soon. Nothing was charged.'); };
   window.startBotSimulation = function () {};
+
+  // ── Remove placeholder figures that are not backed by real data ──
+  document.querySelectorAll('.pool-banner').forEach(e => e.remove());
+  document.querySelectorAll('.tick-item').forEach(e => { if (/Pool Prize/.test(e.textContent)) e.remove(); });
+  const _uai = window.updateAmtInfo;
+  window.updateAmtInfo = function (a) { _uai(a); const e = $id('sel-est-daily'); if (e) e.textContent = 'Varies with task value and accuracy'; };
+  window.renderInsights = function () {
+    const msg = '<div style="font-size:12.5px;color:var(--muted);text-align:center;padding:14px 8px;line-height:1.7">No scored decisions yet. Insights appear after your submitted decisions are scored.</div>';
+    ['insights-scores', 'trend-chart', 'cat-perf'].forEach((id, i) => { const e = $id(id); if (e) e.innerHTML = i === 0 ? msg : ''; });
+  };
+  window.changePassword = async function () {
+    const o = $id('sc-old').value, n = $id('sc-new').value, c = $id('sc-conf').value;
+    if (!o) return showToast('⚠️ Enter your current password');
+    if (n.length < 6) return showToast('⚠️ New password must be at least 6 characters');
+    if (n !== c) return showToast('⚠️ Passwords do not match');
+    try { await api('POST', 'change-password', { old_password: o, new_password: n }); ['sc-old', 'sc-new', 'sc-conf'].forEach(i => { $id(i).value = ''; }); showToast('✅ Password updated'); }
+    catch (e) { showToast('⚠️ ' + e.message); }
+  };
 
   // ── Boot: restore session ──
   if (tok()) { $id('auth-screen').style.display = 'none'; currentUser = 'live'; window.loadUser(); }

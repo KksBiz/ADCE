@@ -96,6 +96,14 @@ R['POST withdraw'] = async (req, res, b) => {
   await sb.from('withdrawal_requests').insert({ user_id: u.id, wallet: b.wallet, amount, address });
   return send(res, 200, { ok: true, note: 'Withdrawal request recorded; the admin will send the payout' });
 };
+R['POST change-password'] = async (req, res, b) => {
+  const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
+  if (String(b.new_password || '').length < 6) return send(res, 400, { error: 'New password must be at least 6 characters' });
+  const { error: e1 } = await anon().auth.signInWithPassword({ email: u.email, password: String(b.old_password || '') });
+  if (e1) return send(res, 400, { error: 'Current password is incorrect' });
+  const { error } = await sb.auth.admin.updateUserById(u.id, { password: String(b.new_password) });
+  return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true });
+};
 R['GET config'] = async (req, res) => {
   const { data } = await sb.from('app_settings').select('key,value').in('key', ['deposit_address', 'deposit_network']);
   const o = {}; (data || []).forEach(r => { o[r.key] = r.value; });
@@ -166,10 +174,11 @@ R['POST admin/close'] = async (req, res, b) => {
   for (const d of decs) {
     if (done.has(d.id)) continue;
     const accuracy = d.answer === maj ? 100 : 30;
-    const { data: cyc } = await sb.from('cycles').select('id,lock_bonus_pct').eq('user_id', d.user_id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
+    const { data: cyc } = await sb.from('cycles').select('id,lock_bonus_pct,cap,earned').eq('user_id', d.user_id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
     let reward = 0;
     if (cyc) {
       reward = +(task.value_per_decision * accuracy / 100 * d.confidence / 100 * (1 + cyc.lock_bonus_pct / 100)).toFixed(6);
+      reward = Math.max(0, Math.min(reward, +(Number(cyc.cap) - Number(cyc.earned)).toFixed(6)));   // never pay past the 2x cap: pay only what is left
       const { error } = await sb.from('ledger').insert({ user_id: d.user_id, kind: 'decision_reward', amount: reward, ref_id: d.id, cycle_id: cyc.id });
       if (error && /not funded/.test(error.message)) { stopped = 'Not enough verified client revenue; remaining decisions are unpaid (run close again after more revenue arrives)'; break; }
       if (error) reward = 0;
