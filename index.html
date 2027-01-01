@@ -2666,7 +2666,18 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     let r, j = {};
     try { r = await fetch('/api/' + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined }); j = await r.json().catch(() => ({})); }
     catch (e) { throw new Error('Network error. Please try again.'); }
-    if (!r.ok) { const er = new Error(j.error || 'Request failed (' + r.status + ')'); er.status = r.status; throw er; }
+    if (!r.ok) {
+      const er = new Error(j.error || 'Request failed (' + r.status + ')'); er.status = r.status;
+      // Session no longer valid (e.g. account removed / token expired): go back to login instead of failing silently
+      if (r.status === 401 && tok() && !/^(login|register|referrer|auth\/)/.test(path) && !window.__sessEnding) {
+        window.__sessEnding = true;
+        try { botStop(); } catch (x) {}
+        try { window.logout(); } catch (x) { try { setTok(''); $id('auth-screen').style.display = 'flex'; } catch (y) {} }
+        try { showToast('Session expired. Please log in again.'); } catch (x) {}
+        setTimeout(() => { window.__sessEnding = false; }, 1500);
+      }
+      throw er;
+    }
     return j;
   }
   window.adceApi = api;
