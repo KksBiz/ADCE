@@ -296,7 +296,7 @@ R['POST withdraw'] = async (req, res, b) => {
   if (error) return send(res, 400, { error: error.message });
   await sb.from('withdrawal_requests').insert({ user_id: u.id, wallet: b.wallet, amount, address });
   audit('user:' + u.email, 'withdrawal.request', { amount, wallet: b.wallet });
-  return send(res, 200, { ok: true, note: 'Withdrawal request recorded; the admin will send the payout' });
+  return send(res, 200, { ok: true, note: b.wallet === 'deposit' ? 'Withdrawal request recorded. Active packages that are no longer fully backed by your deposit were closed. The admin will send the payout' : 'Withdrawal request recorded; the admin will send the payout' });
 };
 R['POST change-password'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });

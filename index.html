@@ -3133,7 +3133,8 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       const chips = pg.querySelectorAll('.three-col .amt-chip'); if (chips[0]) chips[0].textContent = 'All';
     }
     $id('ws-earnings').classList.toggle('sel', wdSrc === 'earnings'); $id('ws-deposit').classList.toggle('sel', wdSrc === 'deposit');
-    setTxt('ws-note', 'Available: ' + money(srcBal()));
+    const _hasAct = activeCycles().length > 0;
+    setTxt('ws-note', wdSrc === 'deposit' && _hasAct ? 'Available: ' + money(srcBal()) + ' · Withdrawing principal closes your active package(s) and stops their daily income.' : 'Available: ' + money(srcBal()));
   }
   window.setWdSrc = function (w) { wdSrc = w; renderWdSrc(); };
   window.setWdAmt = function (v) { $id('wd-amt').value = (String(v) === '92.80' ? srcBal().toFixed(2) : v); };
