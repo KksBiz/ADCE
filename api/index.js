@@ -4,11 +4,28 @@ const anon = () => createClient(process.env.SUPABASE_URL, process.env.SUPABASE_A
 const send = (res, code, body) => res.status(code).json(body);
 const missing = (b, keys) => keys.filter(k => b[k] === undefined || b[k] === '');
 const isAdmin = req => !!process.env.ADMIN_KEY && (req.headers['x-admin-key'] === process.env.ADMIN_KEY || !!adminTok(req));
+const statusCache = new Map();
+const dropStatus = id => statusCache.delete(id);
+async function userStatus(id) {
+  const c = statusCache.get(id); if (c && c.exp > Date.now()) return c.s;
+  const { data } = await sb.from('users').select('status').eq('id', id).maybeSingle();
+  const s = (data && data.status) || 'active'; statusCache.set(id, { s, exp: Date.now() + 20000 }); return s;
+}
+let maintCache = null;
+const dropMaintenance = () => { maintCache = null; };
+async function maintenance() {
+  if (maintCache && maintCache.exp > Date.now()) return maintCache;
+  const { data } = await sb.from('app_settings').select('key,value').in('key', ['maintenance', 'maintenance_msg']);
+  const o = {}; (data || []).forEach(r => { o[r.key] = r.value; });
+  maintCache = { on: o.maintenance === 'on', msg: o.maintenance_msg || '', exp: Date.now() + 15000 }; return maintCache;
+}
 async function authed(req) {
   const t = (req.headers.authorization || '').replace('Bearer ', '');
   if (!t) return null;
   const { data } = await sb.auth.getUser(t);
-  return data && data.user ? data.user : null;
+  if (!data || !data.user) return null;
+  if ((await userStatus(data.user.id)) !== 'active') return null;   // suspended / banned members are signed out
+  return data.user;
 }
 async function balances(uid) {
   const { data } = await sb.from('balances').select('*').eq('user_id', uid).maybeSingle();
@@ -244,6 +261,8 @@ R['POST referrer'] = async (req, res, b) => {
 R['POST login'] = async (req, res, b) => {
   const { data, error } = await anon().auth.signInWithPassword({ email: b.email, password: b.password });
   if (error) return send(res, 401, { error: 'Incorrect email or password' });
+  const st = await userStatus(data.user.id);
+  if (st !== 'active') return send(res, 403, { error: 'Your account is ' + st + '. Please contact support.' });
   return send(res, 200, { token: data.session.access_token, refresh: data.session.refresh_token });
 };
 R['GET me'] = async (req, res) => {
@@ -479,11 +498,12 @@ R['POST auth/admin-setup'] = async (req, res, b) => {
 };
 R['POST auth/admin-login'] = async (req, res, b) => {
   const email = String(b.email || '').trim().toLowerCase();
-  const { data } = await sb.from('admin_users').select('pw_hash').eq('email', email).maybeSingle();
-  const ok = data ? checkPw(b.password, data.pw_hash) : (checkPw('x', hashPw('y')), false);
+  const { data } = await sb.from('admin_users').select('pw_hash,role,active').eq('email', email).maybeSingle();
+  const ok = data ? (checkPw(b.password, data.pw_hash) && data.active !== false) : (checkPw('x', hashPw('y')), false);
   if (!ok) { audit('unknown:' + email, 'admin.login_failed', null); return send(res, 401, { error: 'Wrong email or password' }); }
   audit('admin:' + email, 'admin.login', null);
-  return send(res, 200, { token: signToken({ email, exp: Date.now() + 8 * 3600e3 }), email });
+  try { await sb.from('admin_users').update({ last_login_at: new Date().toISOString() }).eq('email', email); } catch (e) {}
+  return send(res, 200, { token: signToken({ email, exp: Date.now() + 8 * 3600e3 }), email, role: data.role || 'super' });
 };
 R['GET admin/overview'] = async (req, res) => {
   const day = new Date(Date.now() - 86400e3).toISOString(), wk = new Date(Date.now() - 7 * 86400e3).toISOString();
@@ -700,12 +720,17 @@ R['POST admin/close-auto'] = async (req, res) => {
   const r = await settleAll(); audit(actorOf(req), 'income.settle_all', r); return send(res, 200, r);
 };
 
+const adminApi = require('../lib/admin-routes.js')(R, { sb, anon, send, audit, actorOf, payoutPosition, settleAll, hashPw, safeEq, adminTok, authed, dropStatus, dropMaintenance, RATE, NP_BASE });
+
 module.exports = async (req, res) => {
   try {
     const route = String(req.query.r || '').replace(/\/$/, '');
     const h = R[req.method + ' ' + route];
     if (!h) return send(res, 404, { error: 'not found' });
-    if (route.startsWith('admin/') && !isAdmin(req)) return send(res, 403, { error: 'admin only' });
+    if (route.startsWith('admin/')) { const g = await adminApi.gate(req, route, req.method); if (g) return send(res, g.status, { error: g.error }); }
+    else if (!route.startsWith('auth/admin') && !['health', 'config', 'cron/daily', 'gateway/nowpayments'].includes(route)) {
+      const m = await maintenance(); if (m.on) return send(res, 503, { error: m.msg || 'ADCE is under maintenance. Please try again shortly.' });
+    }
     return await h(req, res, req.body && typeof req.body === 'object' ? req.body : {});
   } catch (e) { return send(res, 500, { error: e.message }); }
 };

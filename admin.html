@@ -1,131 +1,685 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADCE Admin</title>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>ADCE Control Room</title>
 <style>
-:root{--bg:#0B1020;--bg2:#0F1B33;--card:#121c36;--bd:#22304f;--tx:#e8eefc;--mu:#8fa0c4;--bl:#3b82f6;--cy:#22d3ee;--gr:#10b981;--am:#f59e0b;--rd:#ef4444}
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#0B1020,#0F1B33 50%,#070B16);color:var(--tx);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
-h1,h2,h3{margin:0}small,.mu{color:var(--mu)}
-.wrap{max-width:1100px;margin:0 auto;padding:14px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:rgba(11,16,32,.92);backdrop-filter:blur(8px);z-index:5}
-.logo{font-weight:800;font-size:18px}.logo b{color:var(--cy)}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 14px 0;max-width:1100px;margin:0 auto}
-.tab{padding:8px 14px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--mu);cursor:pointer;white-space:nowrap;font-size:13px}
-.tab.on{color:#fff;border-color:var(--bl);background:#16294f}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:10px}
-.k{color:var(--mu);font-size:12px}.v{font-size:24px;font-weight:800;margin-top:2px;font-family:ui-monospace,Menlo,monospace}
-.v.g{color:var(--gr)}.v.b{color:var(--cy)}.v.a{color:var(--am)}
-input,select,textarea{width:100%;padding:10px 12px;margin:4px 0 8px;background:#0b1428;border:1px solid var(--bd);border-radius:10px;color:var(--tx);font:inherit}
-button{padding:9px 14px;border:0;border-radius:10px;background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;font-weight:700;cursor:pointer;font:inherit;font-weight:700}
-button.s{background:var(--card);border:1px solid var(--bd);color:var(--tx)}button.r{background:#7f1d1d}
-button+button{margin-left:6px}
-table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--mu);font-weight:600}
-.scroll{overflow-x:auto}
-.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;background:#16294f;color:var(--cy)}
-.pill.g{background:#06402c;color:#6ee7b7}.pill.a{background:#4a3206;color:#fcd34d}
-#login{max-width:380px;margin:9vh auto;padding:0 14px}
-#msg{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#16294f;border:1px solid var(--bl);padding:10px 16px;border-radius:12px;display:none;max-width:90vw;z-index:9}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:640px){.two{grid-template-columns:1fr}}
+:root{
+  --ink:#070B16;--deep:#0B1020;--navy:#0F1B33;--panel:#0d1730;--panel2:#111f3d;
+  --line:rgba(130,170,255,.13);--line2:rgba(130,170,255,.24);
+  --tx:#EAF1FF;--mu:#8EA2C8;--dim:#5d7199;
+  --volt:#2D7BFF;--cyan:#22E4FF;--gold:#FFC857;--mint:#2BE3A0;--coral:#FF5C7A;--violet:#8B7BFF;
+  --r:14px;--rail:252px;
+  --sans:"Segoe UI Variable Display","SF Pro Display","Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;min-height:100vh;color:var(--tx);font:14px/1.5 var(--sans);font-feature-settings:"tnum" 1,"ss01" 1;
+  background:linear-gradient(180deg,#0B1020 0%,#0F1B33 52%,#070B16 100%) fixed;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:-20vmax;z-index:-1;pointer-events:none;
+  background:radial-gradient(38vmax 30vmax at 12% 8%,rgba(45,123,255,.22),transparent 60%),
+             radial-gradient(34vmax 28vmax at 92% 22%,rgba(34,228,255,.13),transparent 62%),
+             radial-gradient(40vmax 30vmax at 60% 100%,rgba(139,123,255,.12),transparent 60%);
+  animation:drift 38s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(-3vmax,2vmax,0) scale(1.06)}}
+h1,h2,h3,h4,p{margin:0}
+a{color:var(--cyan)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:8px}
+.num{font-variant-numeric:tabular-nums}
+.mu{color:var(--mu)}.dim{color:var(--dim)}
+.g{color:var(--mint)}.a{color:var(--gold)}.r{color:var(--coral)}.b{color:var(--cyan)}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ---------- login ---------- */
+#login{min-height:100vh;display:grid;grid-template-columns:1.15fr .85fr}
+.hero{position:relative;padding:7vh 6vw;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.hero .word{font-size:clamp(64px,11vw,168px);line-height:.86;font-weight:900;letter-spacing:-.06em;
+  background:linear-gradient(100deg,#fff 10%,var(--cyan) 48%,var(--volt) 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .sub{margin-top:22px;font-size:clamp(18px,2vw,26px);font-weight:600;color:var(--mu);max-width:22ch;line-height:1.25}
+.hero .sub b{color:var(--tx)}
+.rings{position:absolute;right:-12vmin;bottom:-14vmin;width:62vmin;height:62vmin;opacity:.9;pointer-events:none}
+.rings i{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(34,228,255,.35);animation:spin 40s linear infinite}
+.rings i:nth-child(2){inset:9%;border-color:rgba(45,123,255,.45);animation-duration:26s;animation-direction:reverse;border-style:dashed}
+.rings i:nth-child(3){inset:20%;border-color:rgba(139,123,255,.4);animation-duration:18s}
+.rings i:nth-child(4){inset:34%;background:radial-gradient(circle,rgba(34,228,255,.35),transparent 70%);border:0;animation:none}
+.rings i::after{content:"";position:absolute;top:-4px;left:50%;width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.gate{display:flex;align-items:center;justify-content:center;padding:28px}
+.gate .box{width:100%;max-width:400px;background:rgba(13,23,48,.78);border:1px solid var(--line2);border-radius:22px;padding:30px;backdrop-filter:blur(18px);box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.gate h2{font-size:26px;font-weight:800;letter-spacing:-.02em;margin-bottom:4px}
+details.setup{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+details.setup summary{cursor:pointer;color:var(--mu);font-size:13px}
+
+/* ---------- controls ---------- */
+.in,select.in,textarea.in{width:100%;padding:11px 13px;margin:5px 0 12px;background:rgba(5,10,24,.7);border:1px solid var(--line2);border-radius:11px;color:var(--tx);transition:border-color .15s,box-shadow .15s}
+.in::placeholder{color:var(--dim)}
+.in:focus{outline:0;border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,228,255,.15)}
+select.in option{background:#0d1730}
+textarea.in{min-height:92px;resize:vertical}
+label.f{display:block;font-size:12.5px;color:var(--mu);font-weight:600}
+label.f .h{display:block;font-weight:400;color:var(--dim);margin-top:-6px;margin-bottom:8px;font-size:12px}
+label.ck{display:flex;gap:9px;align-items:center;margin:4px 0 12px;color:var(--tx);font-size:13.5px}
+label.ck input{width:18px;height:18px;accent-color:var(--cyan)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border:0;border-radius:11px;cursor:pointer;font-weight:700;color:#04101f;
+  background:linear-gradient(135deg,var(--cyan),#5aa2ff);box-shadow:0 6px 22px rgba(34,228,255,.22);transition:transform .12s,box-shadow .12s,filter .12s}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.07)}
+.btn:active{transform:translateY(0)}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.btn.s{background:rgba(130,170,255,.08);color:var(--tx);box-shadow:none;border:1px solid var(--line2)}
+.btn.s:hover{background:rgba(130,170,255,.16)}
+.btn.d{background:linear-gradient(135deg,#ff5c7a,#ff8a5c);color:#1a0509;box-shadow:0 6px 22px rgba(255,92,122,.2)}
+.btn.g{background:linear-gradient(135deg,var(--mint),#7df0c9);color:#03170f;box-shadow:0 6px 22px rgba(43,227,160,.2)}
+.btn.sm{padding:6px 11px;font-size:12.5px;border-radius:9px}
+.btn.ghost{background:transparent;border:0;box-shadow:none;color:var(--mu);padding:6px 8px}
+.btn.ghost:hover{color:var(--tx);background:rgba(130,170,255,.1)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row.sp{justify-content:space-between}
+.grow{flex:1 1 200px}
+
+/* ---------- shell ---------- */
+#app{display:none}
+.rail{position:fixed;inset:0 auto 0 0;width:var(--rail);padding:20px 14px 16px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;
+  background:linear-gradient(180deg,rgba(7,11,22,.92),rgba(11,16,32,.86));border-right:1px solid var(--line);backdrop-filter:blur(14px);z-index:30;transition:transform .25s}
+.brand{display:flex;align-items:baseline;gap:9px;padding:2px 10px 14px}
+.brand b{font-size:30px;font-weight:900;letter-spacing:-.05em;background:linear-gradient(100deg,#fff,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand span{color:var(--mu);font-size:13px;font-weight:600}
+.ng{margin:12px 10px 4px;color:var(--dim);font-size:12px;font-weight:700;letter-spacing:.02em}
+.nv{position:relative;display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:11px;color:var(--mu);text-decoration:none;cursor:pointer;font-weight:600;transition:background .15s,color .15s}
+.nv:hover{background:rgba(130,170,255,.08);color:var(--tx)}
+.nv.on{color:#fff;background:linear-gradient(90deg,rgba(45,123,255,.28),rgba(34,228,255,.06))}
+.nv.on::before{content:"";position:absolute;left:-14px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
+.nv .bd{margin-left:auto;min-width:20px;padding:1px 7px;border-radius:99px;background:var(--gold);color:#221700;font-size:11.5px;font-weight:800;text-align:center}
+.main{margin-left:var(--rail);min-height:100vh}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:12px 28px;background:rgba(9,14,28,.72);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.find{display:flex;align-items:center;gap:10px;min-width:min(380px,44vw);padding:9px 13px;border-radius:12px;background:rgba(5,10,24,.6);border:1px solid var(--line2);color:var(--mu);cursor:pointer}
+.find kbd{margin-left:auto;font:600 11px var(--sans);padding:2px 6px;border:1px solid var(--line2);border-radius:6px;color:var(--dim)}
+.alert{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:99px;font-weight:700;font-size:12.5px;background:rgba(255,200,87,.12);color:var(--gold);border:1px solid rgba(255,200,87,.3);cursor:pointer}
+.alert .dot{width:8px;height:8px;border-radius:50%;background:var(--gold);animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,200,87,.6)}100%{box-shadow:0 0 0 10px rgba(255,200,87,0)}}
+.alert.mt{background:rgba(255,92,122,.12);color:var(--coral);border-color:rgba(255,92,122,.35)}
+.me{display:flex;align-items:center;gap:10px;margin-left:auto}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#04101f;background:linear-gradient(135deg,var(--cyan),var(--violet))}
+.menu-btn{display:none}
+.page{padding:30px 28px 80px;max-width:1500px}
+.ph{display:flex;gap:18px;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;margin-bottom:26px}
+.ph h1{font-size:clamp(30px,4vw,46px);font-weight:900;letter-spacing:-.04em;line-height:1}
+.ph p{color:var(--mu);margin-top:8px;max-width:62ch}
+
+/* ---------- surfaces ---------- */
+.pn{background:linear-gradient(180deg,rgba(17,31,61,.72),rgba(13,23,48,.72));border:1px solid var(--line);border-radius:var(--r);padding:20px;margin-bottom:18px}
+.pn>h3,.pn .hd h3{font-size:16px;font-weight:800;letter-spacing:-.01em}
+.pn .hd{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.pn .sub{color:var(--mu);font-size:13px;margin:-8px 0 14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.split{display:grid;grid-template-columns:1.6fr 1fr;gap:18px}
+.tbl{overflow-x:auto;margin:0 -6px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{position:sticky;top:0;text-align:left;color:var(--dim);font-weight:700;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.click{cursor:pointer}
+tr.click:hover td{background:rgba(45,123,255,.09)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:rgba(45,123,255,.18);color:#9cc2ff;white-space:nowrap}
+.pill.g{background:rgba(43,227,160,.15);color:var(--mint)}.pill.a{background:rgba(255,200,87,.15);color:var(--gold)}
+.pill.r{background:rgba(255,92,122,.16);color:var(--coral)}.pill.v{background:rgba(139,123,255,.18);color:#b9afff}
+.pill.x{background:rgba(130,170,255,.1);color:var(--mu)}
+.empty{padding:34px 10px;text-align:center;color:var(--mu)}
+.empty b{display:block;color:var(--tx);font-size:15px;margin-bottom:4px}
+.skel{height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(130,170,255,.08),rgba(130,170,255,.2),rgba(130,170,255,.08));background-size:200% 100%;animation:sk 1.2s linear infinite;margin:10px 0}
+@keyframes sk{to{background-position:-200% 0}}
+
+/* big figures (no boxes) */
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0;margin-bottom:26px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line)}
+.fig{padding:18px 20px 18px 0;margin-right:20px;border-right:1px solid var(--line)}
+.fig:last-child{border-right:0}
+.fig .k{color:var(--mu);font-size:13px;font-weight:600}
+.fig .v{font-size:clamp(28px,3vw,42px);font-weight:900;letter-spacing:-.04em;line-height:1.05;margin-top:4px;font-variant-numeric:tabular-nums}
+.fig .t{color:var(--dim);font-size:12.5px;margin-top:4px}
+
+/* wallet cards: the memorable element */
+.wallets{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:18px;margin-bottom:22px;perspective:1100px}
+.wcard{--rx:0deg;--ry:0deg;--mx:50%;position:relative;min-height:176px;border-radius:22px;padding:20px 22px;overflow:hidden;color:#fff;isolation:isolate;
+  transform:rotateX(var(--rx)) rotateY(var(--ry));transition:transform .18s ease-out;box-shadow:0 22px 50px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.14)}
+.wcard::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--bg)}
+.wcard::after{content:"";position:absolute;inset:-40% -20%;z-index:-1;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.22) 50%,transparent 62%);
+  transform:translateX(calc((var(--mx) - 50%) * 1.4));transition:transform .2s;animation:sheen 7s ease-in-out infinite}
+@keyframes sheen{0%,72%{opacity:0}78%{opacity:1}100%{opacity:0;background-position:100% 0}}
+.wcard.dep{--bg:linear-gradient(135deg,#0a3a8f 0%,#2D7BFF 55%,#22E4FF 120%)}
+.wcard.earn{--bg:linear-gradient(135deg,#6b3b00 0%,#d99a1c 55%,#FFC857 120%);color:#1a1000}
+.wcard.pkg{--bg:linear-gradient(135deg,#231a6b 0%,#6a55ff 60%,#b9afff 125%)}
+.wcard.rev{--bg:linear-gradient(135deg,#053b30 0%,#17b98a 60%,#7df0c9 125%);color:#02140d}
+.wcard .lb{font-weight:700;font-size:13.5px;opacity:.85;display:flex;align-items:center;gap:8px}
+.wcard .bal{font-size:clamp(26px,2.6vw,44px);white-space:nowrap;max-width:100%;font-weight:900;letter-spacing:-.045em;margin:8px 0 2px;font-variant-numeric:tabular-nums}
+.wcard .ft{position:absolute;left:22px;right:22px;bottom:16px;display:flex;justify-content:space-between;align-items:flex-end;gap:10px;font-size:12.5px;font-weight:600;opacity:.9}
+.wcard .chip{width:36px;height:26px;border-radius:6px;background:linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,.12));position:absolute;right:20px;top:18px}
+.ring{--p:0;width:58px;height:58px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12.5px;font-weight:800;
+  background:conic-gradient(currentColor calc(var(--p)*1%),rgba(255,255,255,.22) 0)}
+.ring span{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(8,14,30,.55);color:#fff}
+.wcard.earn .ring span{background:rgba(255,246,220,.75);color:#1a1000}
+
+/* charts */
+.spk{display:block;width:100%;height:56px;overflow:visible}
+.bars{display:flex;align-items:flex-end;gap:5px;height:120px}
+.bars i{flex:1;min-width:6px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,var(--cyan),var(--volt));opacity:.9;transition:height .5s}
+.bars i:hover{filter:brightness(1.3)}
+.meter{height:9px;border-radius:9px;background:rgba(130,170,255,.14);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--volt),var(--cyan))}
+.meter.w i{background:linear-gradient(90deg,#d99a1c,var(--gold))}
+.meter.bad i{background:linear-gradient(90deg,#ff8a5c,var(--coral))}
+.hbar{display:grid;grid-template-columns:110px 1fr 58px;gap:10px;align-items:center;margin:9px 0;font-size:13px}
+.hbar span:last-child{text-align:right;font-weight:700}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 18px}
+.kv dt{color:var(--mu)}.kv dd{margin:0;font-weight:600;word-break:break-word}
+.ck-line{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.ck-line:last-child{border-bottom:0}
+.ok-dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--mint);box-shadow:0 0 10px var(--mint)}
+.ok-dot.bad{background:var(--coral);box-shadow:0 0 10px var(--coral)}
+.ok-dot.off{background:var(--dim);box-shadow:none}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tabs button{padding:9px 14px;border:0;background:transparent;color:var(--mu);font-weight:700;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button.on{color:#fff;border-color:var(--cyan)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chips button{padding:6px 13px;border-radius:99px;border:1px solid var(--line2);background:transparent;color:var(--mu);cursor:pointer;font-weight:600}
+.chips button.on{background:rgba(34,228,255,.14);color:var(--cyan);border-color:rgba(34,228,255,.5)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.bar .in{margin:0;width:auto;min-width:150px}
+.bar .in.grow{flex:1 1 220px}
+.pre{white-space:pre-wrap;word-break:break-all;background:rgba(5,10,24,.7);border:1px solid var(--line);border-radius:11px;padding:12px;font:12.5px ui-monospace,Menlo,Consolas,monospace;color:var(--mu)}
+
+/* overlays */
+.ov{position:fixed;inset:0;z-index:60;display:none;background:rgba(3,6,14,.66);backdrop-filter:blur(5px)}
+.ov.on{display:block}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:90vh;overflow:auto;background:#0d1730;border:1px solid var(--line2);border-radius:20px;padding:24px;box-shadow:0 40px 100px rgba(0,0,0,.6);animation:pop .16s ease-out}
+@keyframes pop{from{opacity:0;transform:translate(-50%,-47%) scale(.97)}}
+.modal h3{font-size:20px;font-weight:800;letter-spacing:-.02em;margin-bottom:6px}
+.modal .err{color:var(--coral);font-weight:600;margin:0 0 10px;min-height:0}
+.drawer{position:absolute;right:0;top:0;bottom:0;width:min(980px,100vw);overflow:auto;background:linear-gradient(180deg,#0b1429,#070B16);border-left:1px solid var(--line2);padding:26px 28px 60px;animation:slide .22s ease-out}
+@keyframes slide{from{transform:translateX(40px);opacity:0}}
+.pal{position:absolute;left:50%;top:14vh;transform:translateX(-50%);width:min(620px,94vw);background:#0d1730;border:1px solid var(--line2);border-radius:18px;overflow:hidden;box-shadow:0 40px 100px rgba(0,0,0,.6)}
+.pal input{width:100%;padding:18px 20px;border:0;border-bottom:1px solid var(--line);background:transparent;font-size:17px;outline:0}
+.pal .res{max-height:50vh;overflow:auto;padding:8px}
+.pal .it{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:10px;cursor:pointer}
+.pal .it.on,.pal .it:hover{background:rgba(45,123,255,.2)}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;z-index:90;padding:12px 18px;border-radius:12px;background:#12224a;border:1px solid var(--cyan);font-weight:600;max-width:92vw;transition:all .25s}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.bad{border-color:var(--coral);background:#3a1220}
+.uh{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
+.uh .big{width:64px;height:64px;font-size:24px}
+.uh h2{font-size:28px;font-weight:900;letter-spacing:-.03em;line-height:1.1}
+@media(max-width:1100px){.split,.three{grid-template-columns:1fr}}
+@media(max-width:900px){
+  #login{grid-template-columns:1fr}.hero{padding:7vh 7vw 2vh}.rings{opacity:.35}
+  .rail{transform:translateX(-100%)}.rail.open{transform:none}.main{margin-left:0}.menu-btn{display:inline-flex}
+  .two{grid-template-columns:1fr}.top{padding:10px 14px}.page{padding:22px 14px 70px}.find{min-width:0;flex:1}.find span{display:none}.me .who{display:none}
+  .fig{border-right:0;border-bottom:1px solid var(--line)}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 
 <div id="login">
-  <div class="card">
-    <div class="logo" style="margin-bottom:4px">ADCE <b>Admin</b></div>
-    <small>Administrator sign-in</small>
-    <div id="lg-form" style="margin-top:12px">
-      <label class="k">Admin email</label><input id="em" type="email" autocomplete="username" placeholder="admin@yourcompany.com">
-      <label class="k">Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="Password">
-      <button style="width:100%" onclick="login()">Sign in</button>
-      <div style="margin-top:12px"><a href="#" class="mu" onclick="document.getElementById('lg-form').style.display='none';document.getElementById('su-form').style.display='block';return false">First time? Create admin account</a></div>
-    </div>
-    <div id="su-form" style="display:none;margin-top:12px">
-      <small>Needs the one-time setup key (the ADMIN_KEY set in Vercel). After this you only use email + password.</small>
-      <label class="k">Setup key</label><input id="sk" type="password" autocomplete="off">
-      <label class="k">New admin email</label><input id="sem" type="email">
-      <label class="k">New password (min 10 characters)</label><input id="spw" type="password" autocomplete="new-password">
-      <button style="width:100%" onclick="setup()">Create admin account</button>
-      <div style="margin-top:12px"><a href="#" class="mu" onclick="document.getElementById('su-form').style.display='none';document.getElementById('lg-form').style.display='block';return false">← Back to sign in</a></div>
-    </div>
+  <div class="hero">
+    <div class="word">ADCE</div>
+    <div class="sub"><b>Control room.</b> Every deposit, decision and payout in one place.</div>
+    <div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="gate"><div class="box">
+    <h2>Admin sign in</h2><p class="mu" style="margin-bottom:18px">Use the email and password of your admin account.</p>
+    <label class="f" for="em">Email</label><input class="in" id="em" type="email" autocomplete="username" placeholder="you@company.com">
+    <label class="f" for="pw">Password</label><input class="in" id="pw" type="password" autocomplete="current-password" placeholder="Your password">
+    <div id="lerr" class="r" style="min-height:20px;font-weight:600"></div>
+    <button class="btn" style="width:100%;justify-content:center" data-a="login">Sign in</button>
+    <details class="setup"><summary>First time here? Create the first admin</summary>
+      <p class="mu" style="margin:10px 0 6px;font-size:13px">Needs the ADMIN_KEY that is set in Vercel. It is used once and is not stored.</p>
+      <input class="in" id="sk" type="password" placeholder="ADMIN_KEY" autocomplete="off">
+      <input class="in" id="sem" type="email" placeholder="Admin email">
+      <input class="in" id="spw" type="password" placeholder="Password (10+ characters)" autocomplete="new-password">
+      <button class="btn s" data-a="setup">Create admin</button>
+    </details>
+  </div></div>
+</div>
+
+<div id="app">
+  <aside class="rail" id="rail"></aside>
+  <div class="main">
+    <header class="top">
+      <button class="btn ghost menu-btn" data-a="menu" aria-label="Open menu"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <div class="find" data-a="pal" role="button" tabindex="0" aria-label="Find a member or page"><svg class="i" viewBox="0 0 24 24"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3"/></svg><span>Find a member or jump to a page</span><kbd>Ctrl K</kbd></div>
+      <div id="alerts" class="row"></div>
+      <div class="me"><div class="who" style="text-align:right;line-height:1.2"><div id="meMail" style="font-weight:700"></div><div id="meRole" class="mu" style="font-size:12.5px"></div></div><div class="av" id="meAv">A</div>
+        <button class="btn ghost" data-a="logout" aria-label="Sign out"><svg class="i" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></div>
+    </header>
+    <main class="page" id="view"></main>
   </div>
 </div>
 
-<div id="app" style="display:none">
-  <div class="top"><div class="logo">ADCE <b>Admin</b></div><div><small id="who"></small> <button class="s" onclick="logout()">Sign out</button></div></div>
-  <div class="tabs" id="tabs"></div>
-  <div class="wrap" id="view"></div>
-</div>
-<div id="msg"></div>
-
+<div class="ov" id="ovM" data-a="ovClose"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+<div class="ov" id="ovD" data-a="ovClose"><div class="drawer" id="drawer"></div></div>
+<div class="ov" id="ovP" data-a="ovClose"><div class="pal"><input id="palIn" placeholder="Member name, ID, email, or a page name" autocomplete="off"><div class="res" id="palRes"></div></div></div>
+<div id="toast" role="status"></div>
 <script>
-const $=i=>document.getElementById(i),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=n=>'$'+(Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-const dt=s=>s?new Date(s).toLocaleString():'—';
-let TOKEN=null,TAB='overview';
-try{TOKEN=sessionStorage.getItem('adce_admin')}catch(e){}
-function toast(t){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display='none',3500)}
-async function call(m,p,b,extra){const h={'Content-Type':'application/json'};if(TOKEN)h['x-admin-token']=TOKEN;if(extra)Object.assign(h,extra);
+'use strict';
+/* ===== helpers ===== */
+const $=i=>document.getElementById(i);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>{n=Number(n)||0;return(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};
+const amt=n=>{n=Number(n)||0;const s=Math.abs(n).toFixed(n!==0&&Math.abs(n)<1?6:2).replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1');return(n<0?'-':'+')+'$'+s};
+const int=n=>(Number(n)||0).toLocaleString('en-US');
+const dt=s=>s?new Date(s).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+const dd=s=>s?new Date(s).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—';
+const ago=s=>{if(!s)return'—';const m=Math.floor((Date.now()-new Date(s))/6e4);if(m<1)return'just now';if(m<60)return m+' min ago';const h=Math.floor(m/60);if(h<24)return h+' h ago';return Math.floor(h/24)+' d ago'};
+const ini=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()||'?';
+const ICONS={dash:'M3 13h8V3H3zM13 21h8V11h-8zM13 3v6h8V3zM3 21h8v-6H3z',users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',team:'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6M8.6 13.5l6.8 4M15.4 6.5l-6.8 4',rank:'M12 15a7 7 0 1 0 0-14 7 7 0 0 0 0 14M8.2 13.9 7 23l5-3 5 3-1.2-9.1',dep:'M12 3v12M7 10l5 5 5-5M4 21h16',wd:'M12 15V3M7 8l5-5 5 5M4 21h16',pkg:'M21 8l-9-5-9 5v8l9 5 9-5zM3.3 7.5 12 12.5l8.7-5M12 22V12.5',book:'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5',gift:'M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z',task:'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',eval:'M18 20V10M12 20V4M6 20v-6',rev:'M23 6l-9.5 9.5-5-5L1 18M17 6h6v6',wallet:'M21 12V7H5a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h16v-5M18 12a2 2 0 0 0 0 4h4v-4z',msg:'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',file:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8',send:'M22 2L11 13M22 2l-7 20-4-9-9-4z',card:'M2 5h20v14H2zM2 10h20',key:'M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',dl:'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',shield:'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',server:'M2 3h20v7H2zM2 14h20v7H2zM6 6.5h.01M6 17.5h.01',plus:'M12 5v14M5 12h14',x:'M18 6L6 18M6 6l12 12',bolt:'M13 2L3 14h9l-1 8 10-12h-9z'};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]||''}"/></svg>`;
+const qs=o=>{const p=new URLSearchParams();Object.keys(o||{}).forEach(k=>{if(o[k]!==undefined&&o[k]!==null&&o[k]!=='')p.set(k,o[k])});const s=p.toString();return s?'?'+s:''};
+const pill=(t,c)=>`<span class="pill ${c||''}">${esc(t)}</span>`;
+const STAT={active:'g',approved:'g',paid:'g',resolved:'g',complete:'v',open:'a',pending:'a',suspended:'a',rejected:'r',banned:'r',closed:'x'};
+const st=s=>pill(s,STAT[s]||'');
+function empty(t,h){return`<div class="empty"><b>${esc(t)}</b>${h?esc(h):''}</div>`}
+function skel(){return'<div class="pn"><div class="skel" style="width:40%"></div><div class="skel"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div></div>'}
+function table(cols,rows,o){o=o||{};if(!rows||!rows.length)return empty(o.empty||'Nothing here yet',o.hint);
+  return`<div class="tbl"><table><thead><tr>${cols.map(c=>`<th class="${c.n?'n':''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr ${o.row?o.row(r):''}>${cols.map(c=>`<td class="${c.n?'n':''}">${c.f(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+const who=m=>m?`<b>${esc(m.name)}</b><div class="dim" style="font-size:12px">${esc(m.uid)}</div>`:'—';
+const whoA=m=>m?`<a href="#" data-a="user" data-id="${esc(m.uid)}" style="text-decoration:none"><b>${esc(m.name)}</b></a><div class="dim" style="font-size:12px">${esc(m.uid)}</div>`:'—';
+function fig(k,v,t,cls,opt){opt=opt||{};const c=opt.count!==undefined?` data-count="${opt.count}" data-fmt="${opt.fmt||'int'}"`:'';return`<div class="fig"><div class="k">${esc(k)}</div><div class="v ${cls||''}"${c}>${v}</div>${t?`<div class="t">${t}</div>`:''}</div>`}
+function spark(vals,color){vals=vals.map(Number);const w=220,h=56,mx=Math.max(...vals,1e-9),mn=Math.min(...vals,0),n=vals.length,sx=w/Math.max(n-1,1);
+  const P=vals.map((v,i)=>[i*sx,h-4-((v-mn)/((mx-mn)||1))*(h-10)]);const d=P.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');const gid='g'+Math.random().toString(36).slice(2,7);
+  return`<svg class="spk" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${d}L${w} ${h}L0 ${h}Z" fill="url(#${gid})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>`}
+function bars(vals,labels,fmt){const mx=Math.max(...vals.map(Number),1e-9);return`<div class="bars">${vals.map((v,i)=>`<i style="height:${Math.max(3,Number(v)/mx*100)}%" title="${esc((labels&&labels[i])||'')}: ${esc(fmt?fmt(v):v)}"></i>`).join('')}</div>`}
+function hbars(rows,fmt){const mx=Math.max(...rows.map(r=>Number(r[1])),1e-9);return rows.map(r=>`<div class="hbar"><span>${esc(r[0])}</span><div class="meter"><i style="width:${Math.max(2,Number(r[1])/mx*100)}%"></i></div><span>${esc(fmt?fmt(r[1]):r[1])}</span></div>`).join('')}
+function countUp(root){(root||document).querySelectorAll('[data-count]').forEach(el=>{const to=Number(el.dataset.count)||0,f=el.dataset.fmt==='money'?money:int;if(matchMedia('(prefers-reduced-motion:reduce)').matches||to===0){el.textContent=f(to);return}
+  const t0=performance.now();const step=t=>{const p=Math.min(1,(t-t0)/800),e=1-Math.pow(1-p,3);el.textContent=f(to*e);if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
+function csv(name,rows){if(!rows||!rows.length){toast('Nothing to export',1);return}const ks=Object.keys(rows[0]);const c=v=>{v=v==null?'':v;let s=String(v);if(typeof v==='string'&&/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+  const body='\ufeff'+ks.join(',')+'\n'+rows.map(r=>ks.map(k=>c(r[k])).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'text/csv'}));a.download=name+'-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+let tt;function toast(m,bad){const t=$('toast');t.textContent=m;t.className='on'+(bad?' bad':'');clearTimeout(tt);tt=setTimeout(()=>{t.className=''},bad?5200:2800)}
+const copyTxt=async s=>{try{await navigator.clipboard.writeText(s);toast('Copied')}catch(e){toast('Copy failed. Select the text and copy it.',1)}};
+
+/* ===== api + session ===== */
+let TOKEN=null,ME=null;try{TOKEN=sessionStorage.getItem('adce_admin')}catch(e){}
+async function api(m,p,b,extra){const h={'Content-Type':'application/json'};if(TOKEN)h['x-admin-token']=TOKEN;if(extra)Object.assign(h,extra);
   const r=await fetch('/api/'+p,{method:m,headers:h,body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));
-  if(r.status===403&&TOKEN&&p.startsWith('admin/')){logout();throw new Error('Session expired, sign in again')}
-  if(!r.ok)throw new Error(j.error||('Error '+r.status));return j}
-async function login(){try{const j=await call('POST','auth/admin-login',{email:$('em').value,password:$('pw').value});TOKEN=j.token;try{sessionStorage.setItem('adce_admin',TOKEN);sessionStorage.setItem('adce_admin_em',j.email)}catch(e){}$('pw').value='';start()}catch(e){toast(e.message)}}
-async function setup(){try{await call('POST','auth/admin-setup',{email:$('sem').value,password:$('spw').value},{'x-admin-key':$('sk').value});$('sk').value='';$('spw').value='';toast('Admin created. Now sign in.');$('su-form').style.display='none';$('lg-form').style.display='block'}catch(e){toast(e.message)}}
-function logout(){TOKEN=null;try{sessionStorage.clear()}catch(e){}$('app').style.display='none';$('login').style.display='block'}
-const TABS=[['overview','Overview'],['requests','Deposits & Withdrawals'],['users','Users'],['revenue','Revenue & Payouts'],['tasks','Clients & Tasks'],['settings','Settings'],['audit','Audit log']];
-function start(){$('login').style.display='none';$('app').style.display='block';try{$('who').textContent=sessionStorage.getItem('adce_admin_em')||''}catch(e){}
-  $('tabs').innerHTML=TABS.map(t=>`<div class="tab" data-t="${t[0]}" onclick="go('${t[0]}')">${t[1]}</div>`).join('');go(TAB)}
-async function go(t){TAB=t;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t===t));$('view').innerHTML='<small>Loading…</small>';try{await VIEWS[t]()}catch(e){$('view').innerHTML='<div class="card">'+esc(e.message)+'</div>'}}
-const stat=(k,v,c)=>`<div class="card"><div class="k">${k}</div><div class="v ${c||''}">${v}</div></div>`;
-const VIEWS={
-async overview(){const o=await call('GET','admin/overview');
- $('view').innerHTML=`<h3 style="margin:6px 0 10px">Platform overview</h3><div class="grid">
- ${stat('Total users',o.users,'b')}${stat('New users (24h)',o.users_24h)}${stat('Active members',o.active_members,'g')}${stat('Active packages',o.active_cycles)}
- ${stat('Assets under management',money(o.aum),'g')}${stat('Deposit volume (all time)',money(o.deposit_volume),'b')}${stat('Deposit volume (7 days)',money(o.deposit_volume_7d))}${stat('Withdrawal volume',money(o.withdrawal_volume),'a')}
- ${stat('Pending deposits',o.pending_deposits+' · '+money(o.pending_deposit_amount),'a')}${stat('Pending withdrawals',o.pending_withdrawals+' · '+money(o.pending_withdrawal_amount),'a')}
- ${stat('Decision rewards paid',money(o.rewards_paid))}${stat('Referral bonuses paid',money(o.referral_paid))}
- ${stat('Tasks (open / total)',o.open_tasks+' / '+o.tasks)}${stat('Decisions (24h)',o.decisions_24h)}${stat('Bot users',o.bot_users)}</div>
- <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3>Recent audit activity</h3><button class="s" onclick="runBots()">Run bots &amp; credit today</button></div>${auditTable(o.audit)}</div>`},
-async requests(){const [d,h]=await Promise.all([call('GET','admin/requests'),call('GET','admin/history')]);
- $('view').innerHTML=`<div class="two"><div><h3 style="margin:6px 0 10px">Pending deposits</h3>${d.deposits.map(r=>`<div class="card"><b>${money(r.amount)}</b> · user ${esc(r.user_id.slice(0,8))}<br><small>tx: ${esc(r.tx_hash)} · ${dt(r.created_at)}</small><div style="margin-top:8px"><button onclick="act('admin/approve-deposit',{id:'${r.id}'})">Approve</button><button class="s r" onclick="act('admin/reject-deposit',{id:'${r.id}'})">Reject</button></div></div>`).join('')||'<small>None</small>'}</div>
- <div><h3 style="margin:6px 0 10px">Pending withdrawals</h3>${d.withdrawals.map(r=>`<div class="card"><b>${money(r.amount)}</b> (${esc(r.wallet)}) · user ${esc(r.user_id.slice(0,8))}<br><small>to: ${esc(r.address)} · ${dt(r.created_at)}</small><input id="h${r.id}" placeholder="Payout tx hash"><button onclick="act('admin/paid-withdrawal',{id:'${r.id}',tx_hash:document.getElementById('h${r.id}').value})">Mark paid</button></div>`).join('')||'<small>None</small>'}</div></div>
- <div class="card"><h3 style="margin-bottom:8px">Processed (latest 50 each)</h3><div class="scroll"><table><tr><th>Type</th><th>Amount</th><th>Status</th><th>Reference</th><th>Date</th></tr>
- ${h.deposits.map(r=>`<tr><td>Deposit</td><td>${money(r.amount)}</td><td>${esc(r.status)}</td><td>${esc(r.tx_hash)}</td><td>${dt(r.created_at)}</td></tr>`).join('')}
- ${h.withdrawals.map(r=>`<tr><td>Withdrawal</td><td>${money(r.amount)}</td><td>${esc(r.status)}</td><td>${esc(r.tx_hash||r.address)}</td><td>${dt(r.created_at)}</td></tr>`).join('')}</table></div></div>`},
-async users(){$('view').innerHTML=`<input id="uq" placeholder="Search name, email or mobile" oninput="clearTimeout(window._t);window._t=setTimeout(loadUsers,300)"><div class="card scroll" id="ut">Loading…</div>`;await loadUsers()},
-async revenue(){const r=await call('GET','admin/revenue');
- const cover=r.days_of_cover==null?'—':r.days_of_cover.toFixed(1)+' days';
- const cl=(r.clients||[]);const nm=id=>{const c=cl.find(x=>x.id===id);return c?c.name:String(id).slice(0,8)};
- $('view').innerHTML=`<h3 style="margin:6px 0 10px">Revenue &amp; payouts</h3><div class="grid">
- ${stat('Verified client revenue',money(r.revenue),'g')}${stat('Paid to users (rewards + bonuses)',money(r.paid),'a')}${stat('Available to pay out',money(r.available),'b')}${stat('Paid today',money(r.paid_today))}
- ${stat('Needed per day (min)',money(r.need_min_per_day))}${stat('Needed per day (max incl. team bonus)',money(r.need_max_per_day),'a')}${stat('Cover at max rate',cover,r.days_of_cover!=null&&r.days_of_cover<1?'a':'g')}${stat('Active packages',r.active_packages)}</div>
- <div class="card" style="border-color:${r.simulation?'#F59E0B':'var(--bd)'}"><h3>Simulate payment (dev) ${r.simulation?'<span class="pill" style="background:#F59E0B;color:#1a0f00">TEST MODE ON</span>':''}</h3>
- <small>For testing before launch only. Adds a <b>verified</b> client payment without a real gateway, so users' income can be credited. Switch it OFF before launch and use real payment links. Simulated revenue so far: <b>${money(r.simulated_total)}</b>.</small>
- <button class="s" onclick="post('admin/setting',{key:'simulation_mode',value:'${r.simulation?'off':'on'}'}).then(()=>go('revenue'))">Turn simulation ${r.simulation?'OFF':'ON'}</button>
- ${r.simulation?`<input id="sa" type="number" step="0.01" placeholder="Amount to simulate (USD)"><button onclick="simPay()">Simulate payment (dev)</button>`:''}</div>
- <div class="card"><small>Users are credited automatically: <b>min(formula income, available revenue)</b>. If revenue is short, income is reduced proportionally and the rest is not paid. Payout share currently <b>${r.share}%</b> of verified revenue.</small></div>
- <div class="two"><div class="card"><h3>Create client payment link</h3><small>The client pays online; the payment is verified automatically when the gateway confirms it.</small>
- <select id="ic">${cl.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><input id="ia" type="number" step="0.01" placeholder="Amount (USD)">
- <button onclick="mkInv()">Create link</button><pre id="out" class="mu" style="white-space:pre-wrap;word-break:break-all"></pre></div>
- <div class="card"><h3>Payout share</h3><small>How much of verified revenue may be paid to users (1–100%). Default 100.</small><input id="ps" type="number" min="1" max="100" value="${r.share}"><button onclick="post('admin/setting',{key:'payout_share_pct',value:String(Math.max(1,Math.min(100,Number(v('ps'))||100)))})">Save</button></div></div>
- <div class="card"><h3 style="margin-bottom:8px">Client payments (latest 50)</h3><div class="scroll"><table><tr><th>Client</th><th>Amount</th><th>Status</th><th>Gateway</th><th>Date</th></tr>
- ${(r.payments||[]).map(p=>`<tr><td>${esc(nm(p.client_id))}</td><td>${money(p.amount)}</td><td>${p.verified?'<span class="pill">verified</span>':'pending'}${p.simulated?' <span class="pill" style="background:#F59E0B;color:#1a0f00">SIMULATED</span>':''}</td><td>${esc(p.np_status||'')}${p.invoice_url&&!p.verified?' · <a href="'+esc(p.invoice_url)+'" target="_blank" rel="noopener">link</a>':''}</td><td>${dt(p.received_at)}</td></tr>`).join('')}</table></div></div>`},
-async tasks(){$('view').innerHTML=`<div class="two"><div class="card"><h3>1. Add client</h3><input id="cn" placeholder="Client name"><input id="cr" placeholder="Contract reference"><button onclick="post('admin/client',{name:v('cn'),contract_ref:v('cr')})">Create client</button></div>
- <div class="card"><h3>2. Record client payment</h3><input id="pc" placeholder="Client ID"><input id="pa" type="number" step="0.01" placeholder="Amount (USD)"><input id="pb" placeholder="Bank reference"><button onclick="post('admin/payment',{client_id:v('pc'),amount:+v('pa'),bank_ref:v('pb')})">Record payment</button></div>
- <div class="card"><h3>3. Verify payment</h3><input id="pv" placeholder="Payment ID"><small>Only after the money is really in the company bank account.</small><br><button onclick="post('admin/verify',{payment_id:v('pv')})">Mark verified</button></div>
- <div class="card"><h3>4. Publish task</h3><input id="tc" placeholder="Client ID"><input id="tq" placeholder="Question"><input id="to" placeholder="Options separated by |"><input id="tv" type="number" step="0.01" placeholder="Value per decision (USD)"><button onclick="post('admin/task',{client_id:v('tc'),question:v('tq'),options:v('to').split('|').map(x=>x.trim()).filter(Boolean),value_per_decision:+v('tv')})">Publish task</button></div>
- <div class="card"><h3>6. Daily income (automatic)</h3><small>Users are credited automatically when they finish all decisions. This button runs the bots to completion and credits everyone's decisions for today (also runs by itself every night if CRON_SECRET is set). Rewards are paid only from verified client revenue.</small><br><button onclick="post('admin/close-auto',{})">Run bots &amp; credit today</button></div>
- <div class="card"><h3>5. Close task and pay rewards</h3><input id="xt" placeholder="Task ID"><button onclick="post('admin/close',{task_id:v('xt')})">Close &amp; pay</button></div></div><pre id="out" class="card mu" style="white-space:pre-wrap"></pre>`},
-async settings(){$('view').innerHTML=`<div class="card"><h3>Deposit address</h3><input id="da" placeholder="Wallet address"><input id="dn" placeholder="Network (e.g. USDT (TRC20))"><button onclick="saveSet()">Save</button></div><div class="card"><h3>Auto task value</h3><small>Reward value per decision (USD) for automatically generated daily tasks. Default 0.10.</small><input id="av" type="number" step="0.01" placeholder="e.g. 0.10"><button onclick="if(v('av'))post('admin/setting',{key:'auto_task_value',value:v('av')})">Save</button></div><pre id="out" class="card mu"></pre>`},
-async audit(){const a=await call('GET','admin/audit');$('view').innerHTML=`<div class="card">${auditTable(a.audit)}</div>`}};
-const v=i=>$(i).value.trim();
-function auditTable(a){return '<div class="scroll"><table><tr><th>Time</th><th>Actor</th><th>Action</th><th>Detail</th></tr>'+(a||[]).map(r=>`<tr><td>${dt(r.at)}</td><td>${esc(r.actor)}</td><td><span class="pill">${esc(r.action)}</span></td><td><small>${esc(r.detail?JSON.stringify(r.detail):'')}</small></td></tr>`).join('')+'</table></div>'}
-async function loadUsers(){const q=$('uq')?encodeURIComponent($('uq').value):'';const d=await call('GET','admin/users?q='+q);
- $('ut').innerHTML='<table><tr><th>User ID</th><th>Name</th><th>Email</th><th>Mobile</th><th>Status</th><th>Deposit</th><th>Earnings</th><th>Registered</th></tr>'+d.users.map(u=>`<tr><td>${esc(u.uid)}</td><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.mobile)}</td><td>${u.activated?'<span class="pill g">Active</span>':'<span class="pill a">Inactive</span>'}${u.bot?' <span class="pill">Bot</span>':''}</td><td>${money(u.deposit)}</td><td>${money(u.earnings)}</td><td>${dt(u.registered)}</td></tr>`).join('')+'</table>'}
-async function post(p,b){try{const r=await call('POST',p,b);const o=$('out');if(o)o.textContent=JSON.stringify(r,null,1);toast('Done')}catch(e){const o=$('out');if(o)o.textContent='Error: '+e.message;toast(e.message)}}
-async function act(p,b){await post(p,b);go(TAB)}
-async function saveSet(){if(v('da'))await post('admin/setting',{key:'deposit_address',value:v('da')});if(v('dn'))await post('admin/setting',{key:'deposit_network',value:v('dn')})}
-async function simPay(){try{await call('POST','admin/simulate-payment',{amount:Number($('sa').value)});toast('Simulated payment added');go('revenue')}catch(e){toast(e.message)}}
-async function mkInv(){try{const r=await call('POST','admin/client-invoice',{client_id:$('ic').value,amount:Number($('ia').value)});$('out').textContent=r.invoice_url;toast('Link created')}catch(e){toast(e.message)}}
-async function runBots(){try{const r=await call('POST','admin/run-bots',{});toast('Bots submitted '+r.decisions+' decisions');go('overview')}catch(e){toast(e.message)}}
-$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
-if(TOKEN)start();
+  if(r.status===403&&TOKEN&&p.startsWith('admin/')&&j.error==='admin only'){signOut();throw new Error('Your session ended. Sign in again.')}
+  if(!r.ok)throw new Error(j.error||('Request failed ('+r.status+')'));return j}
+const GET=(p,q)=>api('GET',p+qs(q)),POST=(p,b)=>api('POST',p,b||{});
+function signOut(){TOKEN=null;ME=null;try{sessionStorage.clear()}catch(e){}$('app').style.display='none';$('login').style.display='grid';clearInterval(pollT);closeAll()}
+const can=(m,l)=>{const p=ME&&ME.perms&&ME.perms[m];return l==='w'?p==='w':!!p};
+
+/* ===== navigation ===== */
+const NAV=[['Command',[['dashboard','Dashboard','dash','dashboard']]],
+['Members',[['users','Users','users','users'],['team','Team and referrals','team','referrals'],['ranks','Ranks','rank','ranks']]],
+['Money',[['deposits','Deposits','dep','deposits'],['withdrawals','Withdrawals','wd','withdrawals'],['cycles','Packages and cycles','pkg','cycles'],['ledger','Wallet and ledger','book','ledger'],['bonus','Bonus and compensation','gift','bonus']]],
+['Decisions',[['tasks','Decision tasks','task','tasks'],['evaluation','Evaluation','eval','evaluation']]],
+['Business',[['revenue','Revenue and payouts','rev','revenue'],['expenses','Expenses and P&L','wallet','expenses']]],
+['Engage',[['tickets','Support tickets','msg','tickets'],['cms','Content (CMS)','file','cms'],['telegram','Telegram bot','send','telegram']]],
+['Control',[['gateway','Payment gateway','card','gateway'],['admins','Admin roles','key','admins'],['reports','Reports','dl','reports'],['security','Security and audit','shield','security'],['system','System and health','server','system']]]];
+const PAGES=NAV.flatMap(g=>g[1]);const modOf=v=>(PAGES.find(p=>p[0]===v)||[])[3];
+const VIEWS={};let cur='dashboard',rtok=0;
+function railHtml(){return`<div class="brand"><b>ADCE</b><span>Control room</span></div>`+NAV.map(([g,items])=>{const its=items.filter(i=>can(i[3]));return its.length?`<div class="ng">${esc(g)}</div>`+its.map(i=>`<a class="nv" href="#/${i[0]}" data-v="${i[0]}" data-a="nav">${ic(i[2])}<span>${esc(i[1])}</span>${i[0]==='deposits'?'<em class="bd" id="bdD" hidden></em>':i[0]==='withdrawals'?'<em class="bd" id="bdW" hidden></em>':i[0]==='tickets'?'<em class="bd" id="bdT" hidden></em>':''}</a>`).join(''):''}).join('')}
+function page(title,desc,actions,body){return`<div class="ph"><div><h1>${esc(title)}</h1>${desc?`<p>${esc(desc)}</p>`:''}</div><div class="row">${actions||''}</div></div>${body||''}`}
+async function render(v,arg){const my=++rtok;cur=v;document.querySelectorAll('.nv').forEach(a=>a.classList.toggle('on',a.dataset.v===v));$('rail').classList.remove('open');
+  $('view').innerHTML=skel();window.scrollTo(0,0);
+  try{const html=await VIEWS[v](arg);if(my!==rtok)return;if(typeof html==='string')$('view').innerHTML=html;countUp($('view'))}
+  catch(e){if(my!==rtok)return;$('view').innerHTML=page('Could not load this page','',`<button class="btn s" data-a="reload">Try again</button>`,`<div class="pn"><p class="r" style="font-weight:700">${esc(e.message)}</p></div>`)}}
+const reload=()=>render(cur);
+function route(){const h=location.hash.replace(/^#\/?/,'').split('/');let v=h[0]||'dashboard';if(!VIEWS[v]||!can(modOf(v))){const f=PAGES.find(p=>can(p[3]));v=f?f[0]:'dashboard'}render(v,h[1]?decodeURIComponent(h[1]):undefined)}
+
+/* ===== overlays, forms ===== */
+function closeAll(){['ovM','ovD','ovP'].forEach(i=>$(i).classList.remove('on'))}
+const closeModal=()=>$('ovM').classList.remove('on');
+function openDrawer(html){$('drawer').innerHTML=html;$('ovD').classList.add('on');countUp($('drawer'))}
+const closeDrawer=()=>$('ovD').classList.remove('on');
+function field(f){const id='f_'+f.k,h=f.hint?`<span class="h">${esc(f.hint)}</span>`:'';
+  if(f.t==='check')return`<label class="ck"><input type="checkbox" name="${f.k}" ${f.v?'checked':''}> ${esc(f.l)}</label>`;
+  let c;if(f.t==='select')c=`<select class="in" id="${id}" name="${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(f.v)?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`;
+  else if(f.t==='textarea')c=`<textarea class="in" id="${id}" name="${f.k}" placeholder="${esc(f.ph||'')}">${esc(f.v||'')}</textarea>`;
+  else c=`<input class="in" id="${id}" name="${f.k}" type="${f.t||'text'}" ${f.t==='number'?'step="any"':''} value="${esc(f.v==null?'':f.v)}" placeholder="${esc(f.ph||'')}" ${f.ro?'readonly':''} autocomplete="off">`;
+  return`<label class="f" for="${id}">${esc(f.l)}</label>${h}${c}`}
+function vals(form){const o={};[...form.elements].forEach(e=>{if(!e.name)return;o[e.name]=e.type==='checkbox'?e.checked:String(e.value).trim()});return o}
+function modal(o){$('modal').innerHTML=`<h3>${esc(o.title)}</h3>${o.sub?`<p class="mu" style="margin-bottom:12px">${o.sub}</p>`:''}<div class="err" id="merr" role="alert"></div><form id="mf" novalidate>${(o.fields||[]).map(field).join('')}${o.body||''}<div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" class="btn s" data-a="mClose">${o.onSubmit?'Cancel':'Close'}</button>${o.onSubmit?`<button class="btn ${o.danger?'d':''}" type="submit">${esc(o.ok||'Save')}</button>`:''}</div></form>`;
+  $('ovM').classList.add('on');const f=$('mf');f.onsubmit=async e=>{e.preventDefault();if(!o.onSubmit)return;const b=f.querySelector('button[type=submit]');b.disabled=true;$('merr').textContent='';
+    try{const r=await o.onSubmit(vals(f));if(r!==false)closeModal()}catch(er){$('merr').textContent=er.message;b.disabled=false}};
+  const first=f.querySelector('input:not([readonly]),select,textarea');if(first&&!o.noFocus)setTimeout(()=>first.focus(),40)}
+const ask=(title,sub,ok,fn,danger,fields)=>modal({title,sub,ok,danger,fields,onSubmit:fn});
+async function doPost(path,body,msg){const r=await POST(path,body);toast(msg||'Saved');return r}
+
+/* ===== command palette ===== */
+let palSel=0,palItems=[],palT;
+function palRender(){$('palRes').innerHTML=palItems.length?palItems.map((it,i)=>`<div class="it ${i===palSel?'on':''}" data-a="palGo" data-i="${i}">${it.ic?ic(it.ic):`<span class="av" style="width:28px;height:28px;font-size:12px">${esc(ini(it.t))}</span>`}<div><b>${esc(it.t)}</b><div class="dim" style="font-size:12px">${esc(it.s||'')}</div></div></div>`).join(''):`<div class="empty">No match</div>`}
+function palOpen(){$('ovP').classList.add('on');const i=$('palIn');i.value='';palSel=0;palQuery('');setTimeout(()=>i.focus(),30)}
+function palQuery(q){const ql=q.toLowerCase();const pg=PAGES.filter(p=>can(p[3])&&(!ql||p[1].toLowerCase().includes(ql))).slice(0,ql?5:8).map(p=>({t:p[1],s:'Open page',ic:p[2],go:()=>{location.hash='#/'+p[0]}}));palItems=pg;palSel=0;palRender();
+  clearTimeout(palT);if(q.length>=2&&can('users')){palT=setTimeout(async()=>{try{const r=await GET('admin/users',{q,limit:8});if($('palIn').value!==q)return;palItems=r.users.map(u=>({t:u.name,s:u.uid+' · '+u.email,go:()=>openUser(u.uid)})).concat(pg);palSel=0;palRender()}catch(e){}},220)}}
+
+/* ===== events ===== */
+const A={};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a;if(a==='ovClose'){if(e.target===el)closeAll();return}
+  const fn=A[a];if(fn){if(el.tagName==='A'&&!String(el.getAttribute('href')||'').startsWith('#/'))e.preventDefault();fn(el.dataset,el,e)}});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&ME){e.preventDefault();palOpen();return}
+  if(e.key==='Escape')closeAll();
+  if($('ovP').classList.contains('on')){if(e.key==='ArrowDown'){e.preventDefault();palSel=Math.min(palItems.length-1,palSel+1);palRender()}if(e.key==='ArrowUp'){e.preventDefault();palSel=Math.max(0,palSel-1);palRender()}if(e.key==='Enter'&&palItems[palSel]){closeAll();palItems[palSel].go()}}
+  if(e.key==='Enter'&&e.target&&(e.target.id==='pw'||e.target.id==='em'))A.login()});
+$('palIn').addEventListener('input',e=>palQuery(e.target.value.trim()));
+document.addEventListener('pointermove',e=>{const c=e.target.closest&&e.target.closest('.wcard');if(!c||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;c.style.setProperty('--ry',((x-.5)*9).toFixed(2)+'deg');c.style.setProperty('--rx',((.5-y)*7).toFixed(2)+'deg');c.style.setProperty('--mx',(x*100).toFixed(0)+'%')});
+document.addEventListener('pointerout',e=>{const c=e.target.closest&&e.target.closest('.wcard');if(c&&!c.contains(e.relatedTarget)){c.style.setProperty('--rx','0deg');c.style.setProperty('--ry','0deg')}});
+window.addEventListener('hashchange',()=>{if(ME)route()});
+Object.assign(A,{
+  nav:()=>{},menu:()=>$('rail').classList.toggle('open'),pal:palOpen,palGo:d=>{const it=palItems[+d.i];closeAll();if(it)it.go()},mClose:closeModal,reload,
+  logout:()=>signOut(),
+  async login(){try{$('lerr').textContent='';const j=await api('POST','auth/admin-login',{email:$('em').value,password:$('pw').value});TOKEN=j.token;try{sessionStorage.setItem('adce_admin',TOKEN)}catch(e){}$('pw').value='';await boot()}catch(e){$('lerr').textContent=e.message}},
+  async setup(){try{await api('POST','auth/admin-setup',{email:$('sem').value,password:$('spw').value},{'x-admin-key':$('sk').value});$('sk').value='';$('spw').value='';$('em').value=$('sem').value;toast('Admin created. Sign in above.')}catch(e){$('lerr').textContent=e.message}}});
+
+/* ===== alerts + boot ===== */
+let pollT;
+async function pollAlerts(){if(!ME)return;try{let d=0,w=0,t=0,dA=0,wA=0;
+  if(can('deposits')||can('withdrawals')){const r=await GET('admin/requests');d=r.deposits.length;w=r.withdrawals.length;dA=r.deposits.reduce((s,x)=>s+Number(x.amount),0);wA=r.withdrawals.reduce((s,x)=>s+Number(x.amount),0)}
+  if(can('tickets')){const r=await GET('admin/tickets',{status:'open',limit:1});t=(r.counts&&r.counts.open)||0}
+  const set=(id,n)=>{const e=$(id);if(e){e.hidden=!n;e.textContent=n}};set('bdD',d);set('bdW',w);set('bdT',t);
+  const mt=sessionStorage.getItem('adce_maint')==='1';
+  $('alerts').innerHTML=(mt?`<a class="alert mt" href="#/system">Maintenance mode is ON</a>`:'')+(d?`<a class="alert" href="#/deposits"><i class="dot"></i>${d} deposit${d>1?'s':''} waiting · ${money(dA)}</a>`:'')+(w?`<a class="alert" href="#/withdrawals"><i class="dot"></i>${w} withdrawal${w>1?'s':''} waiting · ${money(wA)}</a>`:'')}catch(e){}}
+async function boot(){try{ME=await GET('admin/me')}catch(e){signOut();return}
+  $('login').style.display='none';$('app').style.display='block';$('rail').innerHTML=railHtml();$('meMail').textContent=ME.email==='key'?'Master key':ME.email;$('meRole').textContent=ME.role+' access';$('meAv').textContent=ini(ME.email==='key'?'Admin Key':ME.email.split('@')[0]);
+  if(can('system')){GET('admin/health').then(h=>{try{sessionStorage.setItem('adce_maint',h.maintenance.on?'1':'0')}catch(e){}pollAlerts()}).catch(()=>{})}
+  pollAlerts();clearInterval(pollT);pollT=setInterval(()=>{if(!document.hidden)pollAlerts()},45000);route()}
+/* ===== shared: ledger kinds, input delegates ===== */
+const KIND={deposit:['Deposit',1],deposit_withdrawal:['Principal withdrawal',-1],decision_reward:['Decision reward',1],referral_bonus:['Team bonus',1],earnings_withdrawal:['Earnings withdrawal',-1],bot_fee:['Bot fee',-1],earnings_refund:['Earnings refund',1],admin_credit:['Admin credit',1],admin_debit:['Admin debit',-1],deposit_refund:['Deposit credit (admin)',1],deposit_debit:['Deposit debit (admin)',-1]};
+const kindPill=k=>pill((KIND[k]||[k])[0],k==='referral_bonus'?'a':(KIND[k]||[0,0])[1]>0?'g':'r');
+const amtCell=a=>`<b class="${Number(a)>=0?'g':'r'}">${amt(a)}</b>`;
+const IN={};document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.in;if(k&&IN[k])IN[k](e.target)});
+document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.ch;if(k&&IN[k])IN[k](e.target)});
+const deb=(fn,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms||300)}};
+const memberField=(k,v,l)=>({k,l:l||'Member ID or email',v,ph:'ADCE123456 or name@email.com'});
+const lockOpts=[['','No lock'],['7','7 days (+5% income)'],['15','15 days (+12%)'],['30','30 days (+25%)'],['60','60 days (+50%)']];
+const afterChange=()=>{if($('ovD').classList.contains('on')&&UD)openUser(UD.d.user.id,UD.tab);if(cur!=='users')reload()};
+
+/* ===== dashboard ===== */
+VIEWS.dashboard=async()=>{const [o,s]=await Promise.all([GET('admin/overview'),GET('admin/stats')]);const P=s.position||{},L=s.liabilities||{},sum=a=>a.reduce((x,y)=>x+Number(y),0);
+  const cover=P.revenue>0?Math.min(100,Math.round(100*(P.paid/(P.revenue*(P.share||100)/100)))):0;
+  const trend=(t,arr,col,f)=>`<div class="pn" style="margin:0"><div class="row sp"><b>${t}</b><span class="mu">14 days</span></div><div class="num" style="font-size:26px;font-weight:900;letter-spacing:-.03em;margin:4px 0">${f(sum(arr))}</div>${spark(arr,col)}</div>`;
+  const act=[];if(o.pending_deposits)act.push(`<a class="alert" href="#/deposits"><i class="dot"></i>${o.pending_deposits} deposits · ${money(o.pending_deposit_amount)}</a>`);if(o.pending_withdrawals)act.push(`<a class="alert" href="#/withdrawals"><i class="dot"></i>${o.pending_withdrawals} withdrawals · ${money(o.pending_withdrawal_amount)}</a>`);
+  return page('Dashboard','Live numbers for members, money and decisions.',(can('tasks','w')?`<button class="btn" data-a="runBots">${ic('bolt')}Run bots and credit today</button>`:'')+`<button class="btn s" data-a="reload">Refresh</button>`,
+  `<div class="figs">${fig('Members',int(o.users),'+'+int(o.users_24h)+' in 24 hours','',{count:o.users})}${fig('Active members',int(o.active_members),Math.round(100*o.active_members/Math.max(1,o.users))+'% have a package','g',{count:o.active_members})}${fig('Assets under management',money(o.aum),int(o.active_cycles)+' active packages','b',{count:o.aum,fmt:'money'})}${fig('Deposits, 7 days',money(o.deposit_volume_7d),money(o.deposit_volume)+' all time','',{count:o.deposit_volume_7d,fmt:'money'})}${fig('Paid out to members',money(o.withdrawal_volume),'withdrawals, all time','a',{count:o.withdrawal_volume,fmt:'money'})}${fig('Decisions, 24 hours',int(o.decisions_24h),int(o.open_tasks)+' tasks open · '+int(o.bot_users)+' bot users','',{count:o.decisions_24h})}</div>
+  <div class="wallets">
+   <div class="wcard dep"><div class="lb">${ic('dep')}Members' deposit wallets</div><div class="chip"></div><div class="bal" data-count="${L.deposit}" data-fmt="money">${money(L.deposit)}</div><div class="ft"><span>Owed back to members as principal</span></div></div>
+   <div class="wcard earn"><div class="lb">${ic('wallet')}Members' earnings wallets</div><div class="chip"></div><div class="bal" data-count="${L.earnings}" data-fmt="money">${money(L.earnings)}</div><div class="ft"><span>Earned, not yet withdrawn</span></div></div>
+   <div class="wcard rev"><div class="lb">${ic('rev')}Verified client revenue</div><div class="chip"></div><div class="bal" data-count="${P.revenue||0}" data-fmt="money">${money(P.revenue)}</div><div class="ft"><span>Paid ${money(P.paid)}<br>Free to pay ${money(P.available)}</span><div class="ring" style="--p:${cover};color:#02140d"><span>${cover}%</span></div></div></div>
+   <div class="wcard pkg"><div class="lb">${ic('pkg')}Active packages</div><div class="chip"></div><div class="bal" data-count="${o.aum}" data-fmt="money">${money(o.aum)}</div><div class="ft"><span>${int(o.active_cycles)} packages<br>${int(o.active_members)} members</span></div></div>
+  </div>
+  <div class="three" style="margin-bottom:18px">${trend('New members',s.signups,'#22E4FF',int)}${trend('Deposits',s.deposits,'#2D7BFF',money)}${trend('Rewards paid',s.rewards,'#2BE3A0',money)}${trend('Withdrawals',s.withdrawals,'#FFC857',money)}${trend('Decisions',s.decisions,'#8B7BFF',int)}
+   <div class="pn" style="margin:0"><b>Needs your attention</b><div class="row" style="margin-top:12px">${act.join('')||'<span class="mu">Nothing is waiting. All requests are processed.</span>'}</div></div></div>
+  <div class="split"><div class="pn"><div class="hd"><h3>Recent activity</h3>${can('security')?'<a href="#/security">Full audit log</a>':''}</div>${table([{h:'When',f:r=>`<span class="mu">${ago(r.at)}</span>`},{h:'Who',f:r=>esc(r.actor)},{h:'What',f:r=>pill(r.action)},{h:'Detail',f:r=>`<span class="dim" style="font-size:12px">${esc(r.detail?JSON.stringify(r.detail).slice(0,90):'')}</span>`}],(o.audit||[]).slice(0,12))}</div>
+   <div><div class="pn"><div class="hd"><h3>Top earners, 14 days</h3></div>${table([{h:'Member',f:r=>whoA(r)},{h:'Earned',n:1,f:r=>`<b class="g">${money(r.amount)}</b>`}],s.top_earners,{empty:'No earnings yet'})}</div>
+   <div class="pn"><div class="hd"><h3>Newest members</h3></div>${table([{h:'Member',f:r=>whoA(r)},{h:'Package',f:r=>r.active?pill('active','g'):pill('none','x')},{h:'Joined',f:r=>`<span class="mu">${ago(r.at)}</span>`}],s.newest,{empty:'No members yet'})}</div></div></div>`)};
+A.runBots=async()=>{try{const r=await POST('admin/run-bots');toast('Bots submitted '+(r.decisions||0)+' decisions');reload()}catch(e){toast(e.message,1)}};
+
+/* ===== users ===== */
+const UQ={q:'',status:'',act:'',bot:'',off:0};
+VIEWS.users=async(arg)=>{if(arg){setTimeout(()=>openUser(arg),0)}
+  setTimeout(loadUsers,0);return page('Users','Search, open and manage any member. Click a row for the full profile.',can('users','w')?`<button class="btn" data-a="uAdd">${ic('plus')}Add member</button>`:'',
+  `<div class="pn"><div class="bar"><input class="in grow" id="uq" data-in="uq" placeholder="Search name, email, mobile or user ID" value="${esc(UQ.q)}">
+   <select class="in" data-ch="uf" data-k="status"><option value="">Any status</option>${['active','suspended','banned'].map(s=>`<option ${UQ.status===s?'selected':''}>${s}</option>`).join('')}</select>
+   <select class="in" data-ch="uf" data-k="act"><option value="">Any package state</option><option value="1" ${UQ.act==='1'?'selected':''}>Has package</option><option value="0" ${UQ.act==='0'?'selected':''}>No package yet</option></select>
+   <select class="in" data-ch="uf" data-k="bot"><option value="">All members</option><option value="1" ${UQ.bot==='1'?'selected':''}>Bot users only</option></select></div><div id="ut">${'<div class="skel"></div>'.repeat(4)}</div></div>`)};
+IN.uq=deb(el=>{UQ.q=el.value.trim();UQ.off=0;loadUsers()});IN.uf=el=>{UQ[el.dataset.k]=el.value;UQ.off=0;loadUsers()};
+async function loadUsers(){const box=$('ut');if(!box)return;try{const r=await GET('admin/users',{q:UQ.q,status:UQ.status,activated:UQ.act,bot:UQ.bot,offset:UQ.off,limit:50});if(!$('ut'))return;
+  box.innerHTML=table([{h:'Member',f:u=>`<div class="row" style="flex-wrap:nowrap"><span class="av" style="width:32px;height:32px;font-size:12px">${esc(ini(u.name))}</span><div>${who(u)}</div></div>`},{h:'Contact',f:u=>`${esc(u.email)}<div class="dim" style="font-size:12px">${esc(u.mobile)}</div>`},{h:'Status',f:u=>st(u.status)+' '+(u.activated?pill('package','g'):pill('no package','x'))+(u.bot?' '+pill('bot','v'):'')},{h:'Sponsor',f:u=>esc(u.sponsor||'—')},{h:'Deposit',n:1,f:u=>money(u.deposit)},{h:'Earnings',n:1,f:u=>money(u.earnings)},{h:'Joined',f:u=>`<span class="mu">${dd(u.registered)}</span>`}],r.users,{row:u=>`class="click" data-a="user" data-id="${esc(u.uid)}"`,empty:'No members match',hint:'Try a shorter search or clear the filters.'})+
+  `<div class="row sp" style="margin-top:14px"><span class="mu">${int(r.total)} members · showing ${r.users.length?UQ.off+1:0}–${UQ.off+r.users.length}</span><div class="row"><button class="btn s sm" data-a="uPage" data-d="-1" ${UQ.off?'':'disabled'}>Previous</button><button class="btn s sm" data-a="uPage" data-d="1" ${UQ.off+50<r.total?'':'disabled'}>Next</button></div></div>`}catch(e){box.innerHTML=`<p class="r">${esc(e.message)}</p>`}}
+A.uPage=d=>{UQ.off=Math.max(0,UQ.off+50*Number(d.d));loadUsers()};
+A.user=d=>openUser(d.id);
+A.uAdd=()=>modal({title:'Add a member',sub:'Creates the login and the profile. The member joins under the sponsor you name.',ok:'Create member',fields:[{k:'name',l:'Full name'},{k:'email',l:'Email',t:'email'},{k:'country_code',l:'Country code',v:'+91'},{k:'phone',l:'Mobile number',hint:'Digits only'},{k:'sponsor_uid',l:'Sponsor user ID (optional)',ph:'ADCE123456'},{k:'password',l:'Password (optional)',hint:'Leave blank to generate one'}],
+  onSubmit:async v=>{const r=await POST('admin/user-create',v);toast('Member created');setTimeout(()=>modal({title:'Member created',sub:'Share these sign-in details with the member. The password is shown only now.',body:`<div class="pre">User ID: ${esc(r.uid)}\nEmail: ${esc(v.email)}\nPassword: ${esc(r.password)}</div><div class="row" style="margin-top:12px"><button type="button" class="btn s" data-a="copy" data-t="${esc('User ID: '+r.uid+'\nEmail: '+v.email+'\nPassword: '+r.password)}">Copy details</button></div>`}),50);loadUsers()}});
+A.copy=d=>copyTxt(d.t);
+
+/* ===== user profile drawer ===== */
+let UD=null;
+async function openUser(id,tab){openDrawer('<div class="skel" style="width:50%"></div><div class="skel"></div><div class="skel"></div>');try{const d=await GET('admin/user',{id});UD={d,tab:tab||'overview'};drawUser()}catch(e){openDrawer(`<div class="row sp"><h2>Could not open member</h2><button class="btn ghost" data-a="ovX">${ic('x')}</button></div><p class="r">${esc(e.message)}</p>`)}}
+A.ovX=closeDrawer;A.uTab=d=>{UD.tab=d.t;drawUser()};
+function drawUser(){const {d,tab}=UD,u=d.user,b=d.balances,act=d.cycles.filter(c=>c.status==='active'),cap=act.reduce((s,c)=>s+Number(c.cap),0),ern=act.reduce((s,c)=>s+Number(c.earned),0),pc=cap>0?Math.min(100,100*ern/cap):0;
+  const W=can('users','w'),tabs=[['overview','Overview'],['packages','Packages ('+d.cycles.length+')'],['ledger','Ledger'],['payouts','Deposits and withdrawals'],['decisions','Decisions'],['team','Team ('+d.team.total+')'],['tickets','Tickets ('+d.tickets.length+')']];
+  const btn=(a,l,c,ok)=>ok?`<button class="btn ${c||'s'} sm" data-a="${a}">${l}</button>`:'';
+  const body={overview:()=>`<div class="two"><div class="pn"><h3 style="margin-bottom:12px">Profile</h3><dl class="kv"><dt>User ID</dt><dd>${esc(u.uid_code)} <button class="btn ghost sm" data-a="copy" data-t="${esc(u.uid_code)}">Copy</button></dd><dt>Email</dt><dd>${esc(u.email)}</dd><dt>Mobile</dt><dd>${esc((u.country_code||'')+' '+(u.phone||''))}</dd><dt>Referral code</dt><dd>${esc(u.ref_code)}</dd><dt>Sponsor</dt><dd>${d.sponsor?`<a href="#" data-a="user" data-id="${esc(d.sponsor.uid)}">${esc(d.sponsor.name)}</a> (${esc(d.sponsor.uid)})`:'None, joined directly'}</dd><dt>Joined</dt><dd>${dt(u.created_at)}</dd><dt>First package</dt><dd>${u.activated_at?dt(u.activated_at):'Not yet'}</dd><dt>Auto bot</dt><dd>${u.auto_bot?'Bought':'Not bought'}${u.auto_bot?(u.bot_enabled?' · running':' · paused by member'):''}</dd><dt>Payout wallet</dt><dd>${esc(u.wallet_address||'Not set')}</dd><dt>Daily decisions</dt><dd>${int(d.daily_limit)}</dd></dl></div>
+    <div class="pn"><h3 style="margin-bottom:12px">Admin note</h3><p class="${u.admin_note?'':'mu'}">${esc(u.admin_note||('No note yet.'+(W?' Add one with Edit profile.':'')))}</p><h3 style="margin:18px 0 8px">Team by level</h3>${Object.keys(d.team.levels).length?hbars(Object.keys(d.team.levels).map(k=>['Level '+k,d.team.levels[k]]),int):'<p class="mu">No team yet.</p>'}</div></div>`,
+   packages:()=>`<div class="pn">${table([{h:'Package',n:1,f:c=>money(c.principal)},{h:'Earned of 2× cap',f:c=>`<div style="min-width:150px"><div class="meter ${c.status==='active'?'':'w'}"><i style="width:${Math.min(100,100*c.earned/c.cap)}%"></i></div><span class="dim" style="font-size:12px">${money(c.earned)} of ${money(c.cap)}</span></div>`},{h:'Lock',f:c=>c.lock_until&&new Date(c.lock_until)>new Date()?pill(c.lock_days+' days · +'+c.lock_bonus_pct+'%','v')+`<div class="dim" style="font-size:12px">until ${dd(c.lock_until)}</div>`:'<span class="dim">None</span>'},{h:'Status',f:c=>st(c.status)},{h:'Started',f:c=>dd(c.created_at)},{h:'',f:c=>c.status==='active'&&can('cycles','w')?`<button class="btn s sm" data-a="cyLock" data-id="${c.id}">Lock</button> <button class="btn s sm" data-a="cyClose" data-id="${c.id}">Close</button>`:''}],d.cycles,{empty:'No packages yet'})}</div>`,
+   ledger:()=>`<div class="pn"><div class="hd"><h3>Latest 60 entries</h3>${can('ledger')?`<a href="#/ledger/${esc(u.uid_code)}" data-a="ovX">Open full ledger</a>`:''}</div>${table([{h:'Date',f:r=>`<span class="mu">${dt(r.created_at)}</span>`},{h:'Type',f:r=>kindPill(r.kind)},{h:'Amount',n:1,f:r=>amtCell(r.amount)},{h:'Note',f:r=>`<span class="dim" style="font-size:12.5px">${esc(r.note||'')}</span>`}],d.ledger,{empty:'No transactions yet'})}</div>`,
+   payouts:()=>`<div class="pn"><h3 style="margin-bottom:10px">Deposit requests</h3>${table([{h:'Date',f:r=>dt(r.created_at)},{h:'Amount',n:1,f:r=>money(r.amount)},{h:'Status',f:r=>st(r.status)},{h:'Reference',f:r=>`<span class="dim">${esc(r.tx_hash)}</span>`}],d.deposits,{empty:'No deposit requests'})}</div><div class="pn"><h3 style="margin-bottom:10px">Withdrawals</h3>${table([{h:'Date',f:r=>dt(r.created_at)},{h:'Wallet',f:r=>pill(r.wallet)},{h:'Amount',n:1,f:r=>money(r.amount)},{h:'Status',f:r=>st(r.status)},{h:'Address / tx',f:r=>`<span class="dim" style="font-size:12px">${esc(r.tx_hash||r.address)}</span>`}],d.withdrawals,{empty:'No withdrawals'})}</div>`,
+   decisions:()=>`<div class="pn">${table([{h:'When',f:r=>`<span class="mu">${ago(r.at)}</span>`},{h:'Question',f:r=>`<div style="max-width:340px">${esc(r.question||'—')}</div><div class="dim" style="font-size:12px">${esc(r.category||'')}</div>`},{h:'Answer',f:r=>'Option '+(Number(r.answer)+1)+(r.bot?' '+pill('bot','v'):'')},{h:'Confidence',n:1,f:r=>r.confidence+'%'},{h:'Accuracy',n:1,f:r=>r.accuracy==null?'—':r.accuracy+'%'},{h:'Reward',n:1,f:r=>r.reward==null?'—':money(r.reward)}],d.decisions,{empty:'No decisions yet'})}</div>`,
+   team:()=>`<div class="pn"><div class="hd"><h3>${int(d.team.total)} members in 10 levels</h3>${can('referrals')?`<a href="#/team/${esc(u.uid_code)}" data-a="ovX">Open team view</a>`:''}</div><p class="mu">Team bonus earned so far: <b class="g">${money(d.team.bonus_earned)}</b></p>${Object.keys(d.team.levels).length?hbars(Object.keys(d.team.levels).map(k=>['Level '+k,d.team.levels[k]]),int):''}</div>`,
+   tickets:()=>`<div class="pn">${table([{h:'Subject',f:r=>esc(r.subject)},{h:'Status',f:r=>st(r.status)},{h:'Opened',f:r=>dt(r.created_at)}],d.tickets,{empty:'No tickets'})}</div>`}[tab]();
+  openDrawer(`<div class="row sp" style="margin-bottom:16px"><span class="mu">Member profile</span><button class="btn ghost" data-a="ovX" aria-label="Close">${ic('x')}</button></div>
+  <div class="uh"><span class="av big">${esc(ini(u.name))}</span><div><h2>${esc(u.name)}</h2><div class="row" style="margin-top:6px">${esc(u.uid_code)} ${st(u.status)} ${act.length?pill(act.length+' active package'+(act.length>1?'s':''),'g'):pill('no package','x')}</div></div></div>
+  <div class="row" style="margin-bottom:20px">${btn('uEdit','Edit profile','s',W)}${btn('uComp','Compensate',' ',can('bonus','w'))}${btn('uPkg','Activate package','s',can('cycles','w'))}${btn('uDep','Record deposit','s',can('deposits','w'))}${btn('uPw','Reset password','s',W)}${btn('uLogin','Log in as member','s',can('impersonate','w'))}${u.status==='active'?btn('uStatus','Suspend','d',W).replace('data-a="uStatus"','data-a="uStatus" data-s="suspended"'):btn('uStatus','Reactivate','g',W).replace('data-a="uStatus"','data-a="uStatus" data-s="active"')}${u.status!=='banned'?btn('uStatus','Ban','d',W).replace('data-a="uStatus"','data-a="uStatus" data-s="banned"'):''}${btn('uTicket','New ticket','s',can('tickets','w'))}</div>
+  <div class="wallets"><div class="wcard dep"><div class="lb">${ic('dep')}Deposit wallet</div><div class="chip"></div><div class="bal" data-count="${b.deposit}" data-fmt="money">${money(b.deposit)}</div><div class="ft"><span>In packages ${money(d.active_principal)}<br>Free ${money(Math.max(0,b.deposit-d.active_principal))}</span></div></div>
+   <div class="wcard earn"><div class="lb">${ic('wallet')}Earnings wallet</div><div class="chip"></div><div class="bal" data-count="${b.earnings}" data-fmt="money">${money(b.earnings)}</div><div class="ft"><span>Team bonus earned<br><b>${money(d.team.bonus_earned)}</b></span></div></div>
+   <div class="wcard pkg"><div class="lb">${ic('pkg')}2× cap progress</div><div class="chip"></div><div class="bal">${pc<10&&pc>0?pc.toFixed(1):Math.round(pc)}%</div><div class="ft"><span>${money(ern)} of ${money(cap)}<br>${int(d.daily_limit)} decisions a day</span><div class="ring" style="--p:${pc};color:#fff"><span>${act.length}</span></div></div></div></div>
+  <div class="tabs" role="tablist">${tabs.map(t=>`<button role="tab" class="${t[0]===tab?'on':''}" data-a="uTab" data-t="${t[0]}">${esc(t[1])}</button>`).join('')}</div>${body}`)}
+A.uEdit=()=>{const u=UD.d.user;modal({title:'Edit profile',sub:'Every change is saved with before and after values in the audit log.',ok:'Save changes',fields:[{k:'name',l:'Full name',v:u.name},{k:'email',l:'Email',v:u.email,t:'email',hint:'Changing it also changes the sign-in email'},{k:'country_code',l:'Country code',v:u.country_code},{k:'phone',l:'Mobile number',v:u.phone},{k:'wallet_address',l:'Payout wallet address',v:u.wallet_address},{k:'sponsor_uid',l:'Sponsor user ID',v:UD.d.sponsor?UD.d.sponsor.uid:'',hint:'Leave blank for no sponsor. Moving a sponsor moves the whole team under them.'},{k:'auto_bot',l:'Member owns the auto bot',t:'check',v:u.auto_bot},{k:'bot_enabled',l:'Bot is switched on',t:'check',v:u.bot_enabled},{k:'admin_note',l:'Admin note',t:'textarea',v:u.admin_note,ph:'Visible to admins only'}],
+  onSubmit:async v=>{const r=await POST('admin/user-edit',Object.assign({id:u.id},v));toast(r.changed?'Profile updated':'No changes');afterChange();if(UD)openUser(u.id,UD.tab);loadUsers()}})};
+A.uStatus=d=>{const u=UD.d.user,s=d.s,w={suspended:'Suspend',active:'Reactivate',banned:'Ban'}[s];ask(w+' '+u.name+'?',s==='active'?'The member can sign in again.':'The member is signed out within about 20 seconds and cannot sign in. Wallets and packages stay untouched.',w,async()=>{await POST('admin/user-edit',{id:u.id,status:s});toast('Status is now '+s);openUser(u.id,UD.tab);loadUsers()},s!=='active')};
+A.uPw=()=>{const u=UD.d.user;ask('Reset password for '+u.name+'?','A new random password is created. The old one stops working at once. You will see the new password once.','Reset password',async()=>{const r=await POST('admin/user-password',{id:u.id});setTimeout(()=>modal({title:'New password',sub:'Shown once. Share it with the member and ask them to change it.',body:`<div class="pre">${esc(r.password)}</div><div class="row" style="margin-top:12px"><button type="button" class="btn s" data-a="copy" data-t="${esc(r.password)}">Copy password</button></div>`}),60)},true)};
+A.uLogin=()=>{const u=UD.d.user;modal({title:'Log in as '+u.name,sub:'Opens the member app in a new tab, signed in as this member. Anything you do there counts as theirs. This access is recorded in the audit log. It replaces any member session already open in this browser.',ok:'Open member app',fields:[{k:'reason',l:'Reason',ph:'Example: checking why income is not showing'}],
+  onSubmit:async v=>{const r=await POST('admin/user-login',{id:u.id,reason:v.reason});try{localStorage.setItem('adce_token',r.token)}catch(e){throw new Error('This browser blocked storage, so the member app cannot be opened here.')}window.open('/','_blank');toast('Opened the member app as '+r.name)}})};
+A.uComp=()=>{const u=UD.d.user;modal({title:'Compensate '+u.name,sub:'Credits to the earnings wallet are paid from verified client revenue and are blocked when there is not enough. Every entry is saved in the ledger and the audit log.',ok:'Post entry',fields:[{k:'wallet',l:'Wallet',t:'select',v:'earnings',o:[['earnings','Earnings wallet (withdrawable income)'],['deposit','Deposit wallet (principal)']]},{k:'direction',l:'Action',t:'select',v:'credit',o:[['credit','Add money'],['debit','Take money']]},{k:'amount',l:'Amount in USD',t:'number'},{k:'reason',l:'Reason',t:'textarea',ph:'Why is this being done? The member can see a short form of it.'}],
+  onSubmit:async v=>{const r=await POST('admin/compensate',{user_id:u.id,wallet:v.wallet,direction:v.direction,amount:Number(v.amount),reason:v.reason});toast('Posted. Earnings '+money(r.balances.earnings)+' · Deposit '+money(r.balances.deposit));afterChange()}})};
+A.uPkg=()=>{const u=UD.d.user,free=Math.max(0,UD.d.balances.deposit-UD.d.active_principal);modal({title:'Activate a package for '+u.name,sub:'Uses the member\'s free deposit balance: '+money(free)+'. To activate with money received outside the app, use Record deposit and tick the activation box.',ok:'Activate package',fields:[{k:'principal',l:'Package amount in USD (5 to 5000)',t:'number'},{k:'lock_days',l:'Lock',t:'select',o:lockOpts}],onSubmit:async v=>{await POST('admin/cycle-activate',{user_id:u.id,principal:Number(v.principal),lock_days:v.lock_days||null});toast('Package activated');afterChange()}})};
+A.uDep=()=>{const u=UD.d.user;depModal(u.uid_code,u.name)};
+function depModal(uid,name){modal({title:'Record a deposit'+(name?' for '+name:''),sub:'Use this when the payment arrived outside the app. It adds to the deposit wallet and needs a payment reference.',ok:'Record deposit',fields:[memberField('user_id',uid||''),{k:'amount',l:'Amount in USD',t:'number'},{k:'tx_ref',l:'Payment reference',ph:'Transaction hash or receipt number'},{k:'activate',l:'Also activate a package now',t:'check'},{k:'principal',l:'Package amount',t:'number',hint:'Only when the box above is ticked. Blank uses the full deposit.'},{k:'lock_days',l:'Lock',t:'select',o:lockOpts}],
+  onSubmit:async v=>{const r=await POST('admin/deposit',{user_id:v.user_id,amount:Number(v.amount),tx_ref:v.tx_ref,activate:v.activate,principal:v.principal?Number(v.principal):undefined,lock_days:v.lock_days||null});toast(r.activation_error?'Deposit recorded. Package not activated: '+r.activation_error:'Deposit recorded'+(r.cycle?' and package activated':''),!!r.activation_error);afterChange()}})}
+A.uTicket=()=>{const u=UD.d.user;ticketModal(u.uid_code)};
+A.cyLock=d=>modal({title:'Change lock',sub:'Sets the lock from today. Choose No lock to release the package.',ok:'Apply',fields:[{k:'days',l:'Lock',t:'select',o:lockOpts}],onSubmit:async v=>{await POST('admin/cycle-lock',{id:d.id,days:Number(v.days||0)});toast('Lock updated');afterChange()}});
+A.cyClose=d=>modal({title:'Close this package?',sub:'Income stops at once and the member\'s daily decision limit drops. Their money is not removed.',ok:'Close package',danger:1,fields:[{k:'reason',l:'Reason'}],onSubmit:async v=>{await POST('admin/cycle-close',{id:d.id,reason:v.reason});toast('Package closed');afterChange()}});
+
+/* ===== team & referrals ===== */
+let TT='board';
+VIEWS.team=async(arg)=>{if(arg)TT='lookup';const tabs=[['board','Leaderboard'],['rates','Level rates'],['comm','Commissions'],['lookup','Member team']];let body='';
+  if(TT==='board'){const r=await GET('admin/referrals');body=`<div class="figs">${fig('Members brought in by referral',int(r.total_members_referred),'','',{count:r.total_members_referred})}${fig('Team bonus paid',money(r.total_bonus),'all levels, all time','a',{count:r.total_bonus,fmt:'money'})}</div><div class="pn"><div class="hd"><h3>Top referrers</h3></div>${table([{h:'Member',f:x=>whoA(x)},{h:'Direct members',n:1,f:x=>int(x.directs)},{h:'Team bonus earned',n:1,f:x=>`<b class="g">${money(x.bonus)}</b>`},{h:'',f:x=>`<a href="#/team/${esc(x.uid)}">View team</a>`}],r.top,{empty:'No referrals yet'})}</div>`}
+  else if(TT==='rates'){const r=await GET('admin/referral-levels'),W=can('referrals','w');body=`<div class="pn"><div class="hd"><h3>Team bonus by level</h3></div><p class="sub">A percent of each member's decision income, paid to the 10 members above them. Only uplines with an active package receive it, and it is paid from verified client revenue.</p>${table([{h:'Level',f:x=>'Level '+x.level},{h:'Percent',f:x=>W?`<input class="in" style="width:110px;margin:0" type="number" step="0.1" min="0" max="100" id="lv${x.level}" value="${x.pct}">`:x.pct+'%'},{h:'On',f:x=>W?`<input type="checkbox" id="le${x.level}" ${x.enabled?'checked':''} style="width:18px;height:18px;accent-color:var(--cyan)">`:(x.enabled?pill('on','g'):pill('off','x'))},{h:'',f:x=>W?`<button class="btn s sm" data-a="lvSave" data-l="${x.level}">Save</button>`:''}],r.levels)}<p class="mu" style="margin-top:12px">Total of all levels: <b>${r.levels.filter(x=>x.enabled).reduce((s,x)=>s+Number(x.pct),0).toFixed(2)}%</b> of each member's decision income.</p></div>`}
+  else if(TT==='comm'){const r=await GET('admin/commissions',{user:TC,limit:150});body=`<div class="pn"><div class="bar"><input class="in grow" data-in="tc" placeholder="Filter by receiving member ID" value="${esc(TC)}"></div>${table([{h:'Date',f:x=>dt(x.at)},{h:'Paid to',f:x=>whoA(x.to)},{h:'Earned from',f:x=>x.from?whoA(x.from):'—'},{h:'Level',f:x=>x.level?pill('L'+x.level):'—'},{h:'Amount',n:1,f:x=>`<b class="g">${amt(x.amount)}</b>`}],r.rows,{empty:'No commissions found'})}</div>`}
+  else{const uid=arg||TU;TU=uid;body=`<div class="pn"><div class="bar"><input class="in grow" id="tu" placeholder="Member ID or email" value="${esc(uid)}"><button class="btn" data-a="tuGo">Show team</button></div></div>`;if(uid){try{const r=await GET('admin/team',{user:uid});body+=`<div class="figs">${fig('Member',esc(r.user.name),esc(r.user.uid))}${fig('Team size',int(r.members.length),'up to 10 levels','',{count:r.members.length})}${fig('Team package volume',money(Object.values(r.levels).reduce((s,l)=>s+l.volume,0)),'active packages','b',{count:Object.values(r.levels).reduce((s,l)=>s+l.volume,0),fmt:'money'})}</div><div class="split"><div class="pn"><div class="hd"><h3>Downline</h3></div>${table([{h:'Level',f:x=>pill('L'+x.level)},{h:'Member',f:x=>whoA(x)},{h:'Status',f:x=>x.principal?pill('active','g'):pill('no package','x')},{h:'Package',n:1,f:x=>money(x.principal)}],r.members,{empty:'No team yet'})}</div><div><div class="pn"><div class="hd"><h3>By level</h3></div>${table([{h:'Level',f:x=>'L'+x[0]},{h:'Members',n:1,f:x=>x[1].count},{h:'Active',n:1,f:x=>x[1].active},{h:'Volume',n:1,f:x=>money(x[1].volume)}],Object.entries(r.levels))}</div><div class="pn"><div class="hd"><h3>Upline</h3></div>${table([{h:'Level above',f:x=>pill('L'+x.level)},{h:'Member',f:x=>whoA(x)}],r.upline,{empty:'Joined directly, no upline'})}</div></div></div>`}catch(e){body+=`<div class="pn"><p class="r">${esc(e.message)}</p></div>`}}}
+  return page('Team and referrals','Who brought whom, and what the 10-level team bonus has paid.','',`<div class="tabs">${tabs.map(t=>`<button class="${t[0]===TT?'on':''}" data-a="teamTab" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>`+body)};
+let TC='',TU='';A.teamTab=d=>{TT=d.t;if(location.hash!=='#/team')location.hash='#/team';else reload()};IN.tc=deb(el=>{TC=el.value.trim();reload()},500);
+A.tuGo=()=>{TU=$('tu').value.trim();location.hash='#/team/'+encodeURIComponent(TU)};
+A.lvSave=async d=>{try{await POST('admin/referral-level-save',{level:Number(d.l),pct:Number($('lv'+d.l).value),enabled:$('le'+d.l).checked});toast('Level '+d.l+' saved')}catch(e){toast(e.message,1)}};
+
+/* ===== ranks ===== */
+VIEWS.ranks=async()=>{const r=await GET('admin/ranks'),W=can('ranks','w'),P=can('bonus','w')||can('ranks','w');
+  return page('Ranks','Rank is worked out live from active direct members and active package volume across 10 levels.',W?`<button class="btn" data-a="rkEdit" data-i="new">${ic('plus')}Add rank</button>`:'',
+  `<div class="split"><div class="pn"><div class="hd"><h3>Rank ladder</h3></div>${table([{h:'Rank',f:x=>`<b>${esc(x.name)}</b>`},{h:'Active directs needed',n:1,f:x=>int(x.min_directs)},{h:'Team volume needed',n:1,f:x=>money(x.min_team_volume)},{h:'One-time reward',n:1,f:x=>x.reward_usd>0?money(x.reward_usd):'—'},{h:'Members',n:1,f:x=>int(r.distribution[x.id]||0)},{h:'',f:x=>(x.enabled?'':pill('off','x')+' ')+(W?`<button class="btn s sm" data-a="rkEdit" data-i="${x.id}">Edit</button>`:'')}],r.ranks)}</div>
+  <div class="pn"><div class="hd"><h3>Members per rank</h3></div>${hbars(r.ranks.map(x=>[x.name,r.distribution[x.id]||0]),int)}</div></div>
+  <div class="pn"><div class="hd"><h3>Members closest to the top</h3></div>${table([{h:'Member',f:x=>whoA(x)},{h:'Rank',f:x=>pill(x.rank,x.rank_id>0?'v':'x')},{h:'Active directs',n:1,f:x=>int(x.directs)},{h:'Team volume',n:1,f:x=>money(x.volume)},{h:'Next rank',f:x=>x.next?`<span class="mu">${esc(x.next.name)}: ${x.next.need_directs?x.next.need_directs+' more directs':''}${x.next.need_directs&&x.next.need_volume?' and ':''}${x.next.need_volume?money(x.next.need_volume)+' more volume':''}${!x.next.need_directs&&!x.next.need_volume?'qualifies':''}</span>`:'<span class="dim">Top rank</span>'},{h:'',f:x=>{const rk=r.ranks.find(q=>q.id===x.rank_id);return P&&rk&&rk.reward_usd>0?`<button class="btn s sm" data-a="rkAward" data-u="${esc(x.uid)}" data-r="${rk.id}" data-n="${esc(x.name)}">Pay ${money(rk.reward_usd)}</button>`:''}}],r.members,{empty:'No active members yet'})}</div>`)};
+A.rkEdit=async d=>{const r=await GET('admin/ranks'),x=d.i==='new'?{id:r.ranks.length?Math.max(...r.ranks.map(q=>q.id))+1:0,name:'',min_directs:0,min_team_volume:0,reward_usd:0,enabled:true}:r.ranks.find(q=>String(q.id)===d.i);
+  modal({title:d.i==='new'?'Add a rank':'Edit '+x.name,ok:'Save rank',fields:[{k:'name',l:'Rank name',v:x.name},{k:'min_directs',l:'Active direct members needed',t:'number',v:x.min_directs},{k:'min_team_volume',l:'Team package volume needed (USD)',t:'number',v:x.min_team_volume},{k:'reward_usd',l:'One-time reward (USD, 0 for none)',t:'number',v:x.reward_usd,hint:'Paid from verified client revenue when you press Pay'},{k:'enabled',l:'Rank is in use',t:'check',v:x.enabled}],onSubmit:async v=>{await POST('admin/rank-save',{id:x.id,name:v.name,min_directs:Number(v.min_directs),min_team_volume:Number(v.min_team_volume),reward_usd:Number(v.reward_usd||0),enabled:v.enabled});toast('Rank saved');reload()}})};
+A.rkAward=d=>ask('Pay rank reward to '+d.n+'?','Adds the one-time reward to their earnings wallet. It is paid once per rank and only from verified client revenue.','Pay reward',async()=>{await POST('admin/rank-award',{user_id:d.u,rank_id:Number(d.r)});toast('Reward paid');reload()});
+
+/* ===== deposits ===== */
+let DF='';
+VIEWS.deposits=async()=>{const [p,h]=await Promise.all([GET('admin/deposits',{status:'pending'}),GET('admin/deposits',{status:DF,limit:60})]),W=can('deposits','w');
+  return page('Deposits','Approve member payments and record money that arrived outside the app.',W?`<button class="btn" data-a="depNew">${ic('plus')}Record deposit</button>`:'',
+  `<div class="pn"><div class="hd"><h3>Waiting for approval</h3>${p.deposits.length?pill(p.deposits.length+' pending','a'):''}</div>${table([{h:'Member',f:x=>whoA(x.member)},{h:'Amount',n:1,f:x=>`<b>${money(x.amount)}</b>`},{h:'Payment reference',f:x=>`<span class="dim" style="font-size:12.5px;word-break:break-all">${esc(x.tx_hash)}</span>`},{h:'Submitted',f:x=>ago(x.created_at)},{h:'',f:x=>W?`<button class="btn g sm" data-a="depOk" data-id="${x.id}" data-n="${esc(x.member.name)}" data-m="${x.amount}">Approve</button> <button class="btn s sm" data-a="depNo" data-id="${x.id}">Reject</button>`:''}],p.deposits,{empty:'No deposits are waiting',hint:'New requests appear here.'})}</div>
+  <div class="pn"><div class="hd"><h3>All deposit requests</h3></div><div class="chips">${[['','All'],['approved','Approved'],['rejected','Rejected'],['pending','Pending']].map(c=>`<button class="${DF===c[0]?'on':''}" data-a="depF" data-s="${c[0]}">${c[1]}</button>`).join('')}</div>${table([{h:'Date',f:x=>dt(x.created_at)},{h:'Member',f:x=>whoA(x.member)},{h:'Amount',n:1,f:x=>money(x.amount)},{h:'Status',f:x=>st(x.status)},{h:'Reference',f:x=>`<span class="dim" style="font-size:12.5px;word-break:break-all">${esc(x.tx_hash)}</span>`}],h.deposits,{empty:'No requests'})}</div>
+  <div class="pn"><div class="hd"><h3>Payment gateway deposits</h3></div>${table([{h:'Date',f:x=>dt(x.created_at)},{h:'Member',f:x=>whoA(x.member)},{h:'Amount',n:1,f:x=>money(x.amount)},{h:'Gateway status',f:x=>pill(x.status)},{h:'Credited',f:x=>x.credited?pill('yes','g'):pill('no','x')}],h.gateway,{empty:'No gateway payments yet',hint:'They appear once the payment gateway is switched on.'})}</div>`)};
+A.depF=d=>{DF=d.s;reload()};A.depNew=()=>depModal('','');
+A.depOk=d=>ask('Approve '+money(d.m)+' for '+d.n+'?','Adds the amount to their deposit wallet. This cannot be undone from here.','Approve deposit',async()=>{await POST('admin/approve-deposit',{id:d.id});toast('Deposit approved');reload()});
+A.depNo=d=>ask('Reject this deposit?','The member is not credited. The request stays in the history as rejected.','Reject deposit',async()=>{await POST('admin/reject-deposit',{id:d.id});toast('Deposit rejected');reload()},true);
+
+/* ===== withdrawals ===== */
+let WF='';
+VIEWS.withdrawals=async()=>{const [p,h]=await Promise.all([GET('admin/withdrawals',{status:'pending'}),GET('admin/withdrawals',{status:WF,limit:60})]),W=can('withdrawals','w');
+  return page('Withdrawals','Send each payout from your wallet, then mark it paid with the transaction hash.','',
+  `<div class="pn"><div class="hd"><h3>Waiting for payout</h3>${p.withdrawals.length?pill(p.withdrawals.length+' pending · '+money(p.withdrawals.reduce((s,x)=>s+Number(x.amount),0)),'a'):''}</div>${table([{h:'Member',f:x=>whoA(x.member)},{h:'From wallet',f:x=>pill(x.wallet==='earnings'?'Earnings':'Principal',x.wallet==='earnings'?'a':'v')},{h:'Amount',n:1,f:x=>`<b>${money(x.amount)}</b>`},{h:'Send to',f:x=>`<span style="word-break:break-all;font-size:12.5px">${esc(x.address)}</span> <button class="btn ghost sm" data-a="copy" data-t="${esc(x.address)}">Copy</button>`},{h:'Asked',f:x=>ago(x.created_at)},{h:'',f:x=>W?`<button class="btn g sm" data-a="wdPaid" data-id="${x.id}" data-m="${x.amount}" data-n="${esc(x.member.name)}">Mark paid</button> <button class="btn s sm" data-a="wdNo" data-id="${x.id}" data-m="${x.amount}" data-w="${x.wallet}">Reject</button>`:''}],p.withdrawals,{empty:'No payouts are waiting'})}</div>
+  <div class="pn"><div class="hd"><h3>History</h3></div><div class="chips">${[['','All'],['paid','Paid'],['rejected','Rejected'],['pending','Pending']].map(c=>`<button class="${WF===c[0]?'on':''}" data-a="wdF" data-s="${c[0]}">${c[1]}</button>`).join('')}</div>${table([{h:'Date',f:x=>dt(x.created_at)},{h:'Member',f:x=>whoA(x.member)},{h:'Wallet',f:x=>pill(x.wallet)},{h:'Amount',n:1,f:x=>money(x.amount)},{h:'Status',f:x=>st(x.status)},{h:'Transaction',f:x=>`<span class="dim" style="font-size:12px;word-break:break-all">${esc(x.tx_hash||'')}</span>`}],h.withdrawals,{empty:'No withdrawals'})}</div>`)};
+A.wdF=d=>{WF=d.s;reload()};
+A.wdPaid=d=>modal({title:'Mark '+money(d.m)+' as paid',sub:'Only after the money has left your wallet. '+esc(d.n)+' will see it as paid.',ok:'Mark paid',fields:[{k:'tx_hash',l:'Transaction hash',ph:'Paste the payout transaction'}],onSubmit:async v=>{await POST('admin/paid-withdrawal',{id:d.id,tx_hash:v.tx_hash});toast('Marked paid');reload()}});
+A.wdNo=d=>modal({title:'Reject this withdrawal?',sub:d.w==='deposit'?'The '+money(d.m)+' goes back to the deposit wallet. A package that closed because of this withdrawal stays closed.':'The '+money(d.m)+' goes back to the earnings wallet.',ok:'Reject and refund',danger:1,fields:[{k:'reason',l:'Reason',ph:'Example: wallet address looks wrong'}],onSubmit:async v=>{const r=await POST('admin/reject-withdrawal',{id:d.id,reason:v.reason});toast(r.note);reload()}});
+
+/* ===== packages & cycles ===== */
+let CF='active',CQ='';
+VIEWS.cycles=async()=>{const r=await GET('admin/cycles',{status:CF,q:CQ}),T=r.totals||{},W=can('cycles','w'),g=k=>T[k]||{n:0,principal:0,earned:0};
+  return page('Packages and cycles','Every package earns until it reaches 2× its amount, then completes.',W?`<button class="btn" data-a="cyNew">${ic('plus')}Activate package</button>`:'',
+  `<div class="figs">${fig('Active',int(g('active').n),money(g('active').principal)+' in packages','g',{count:g('active').n})}${fig('Earned so far',money(g('active').earned),'across active packages','b',{count:g('active').earned,fmt:'money'})}${fig('Completed at 2×',int(g('complete').n),money(g('complete').earned)+' earned','',{count:g('complete').n})}${fig('Closed early',int(g('closed').n),money(g('closed').principal)+' principal','a',{count:g('closed').n})}</div>
+  <div class="pn"><div class="bar"><div class="chips" style="margin:0">${[['active','Active'],['complete','Completed'],['closed','Closed'],['','All']].map(c=>`<button class="${CF===c[0]?'on':''}" data-a="cyF" data-s="${c[0]}">${c[1]}</button>`).join('')}</div><input class="in grow" data-in="cq" placeholder="Search member name or ID" value="${esc(CQ)}"></div>
+  ${table([{h:'Member',f:x=>whoA(x.member)},{h:'Package',n:1,f:x=>money(x.principal)},{h:'Earned of 2× cap',f:x=>`<div style="min-width:170px"><div class="meter ${x.status==='active'?'':'w'}"><i style="width:${Math.min(100,x.pct)}%"></i></div><span class="dim" style="font-size:12px">${money(x.earned)} of ${money(x.cap)} · ${x.pct.toFixed(1)}%</span></div>`},{h:'Lock',f:x=>x.lock_until&&new Date(x.lock_until)>new Date()?pill(x.lock_days+'d · +'+x.lock_bonus_pct+'%','v')+`<div class="dim" style="font-size:12px">until ${dd(x.lock_until)}</div>`:'<span class="dim">None</span>'},{h:'Status',f:x=>st(x.status)},{h:'Started',f:x=>dd(x.created_at)},{h:'',f:x=>W&&x.status==='active'?`<button class="btn s sm" data-a="cyLock" data-id="${x.id}">Lock</button> <button class="btn s sm" data-a="cyClose" data-id="${x.id}">Close</button>`:''}],r.cycles,{empty:'No packages match'})}</div>`)};
+A.cyF=d=>{CF=d.s;reload()};IN.cq=deb(el=>{CQ=el.value.trim();reload()},450);
+A.cyNew=()=>modal({title:'Activate a package',sub:'Uses the member\'s free deposit balance.',ok:'Activate',fields:[memberField('user_id',''),{k:'principal',l:'Package amount in USD (5 to 5000)',t:'number'},{k:'lock_days',l:'Lock',t:'select',o:lockOpts}],onSubmit:async v=>{await POST('admin/cycle-activate',{user_id:v.user_id,principal:Number(v.principal),lock_days:v.lock_days||null});toast('Package activated');reload()}});
+
+/* ===== wallet & ledger ===== */
+const LF={user:'',kind:'',from:'',to:'',off:0};
+VIEWS.ledger=async(arg)=>{if(arg){LF.user=arg;LF.off=0}const r=await GET('admin/ledger',{user:LF.user,kind:LF.kind,from:LF.from,to:LF.to,offset:LF.off,limit:100});window.__lr=r.rows;
+  return page('Wallet and ledger','The permanent record of every money movement. Entries are never edited or deleted.',`<button class="btn s" data-a="ldCsv">Download this page</button>`,
+  `<div class="pn"><div class="bar"><input class="in grow" id="lu" placeholder="Member ID or email" value="${esc(LF.user)}"><select class="in" id="lk"><option value="">All types</option>${Object.keys(KIND).map(k=>`<option value="${k}" ${LF.kind===k?'selected':''}>${KIND[k][0]}</option>`).join('')}</select><input class="in" id="lf" type="date" value="${esc(LF.from)}" aria-label="From date"><input class="in" id="lt" type="date" value="${esc(LF.to)}" aria-label="To date"><button class="btn" data-a="ldGo">Apply</button><button class="btn s" data-a="ldClear">Clear</button></div>
+  <div class="chips">${Object.keys(r.totals).map(k=>`<span class="pill ${(KIND[k]||[0,0])[1]>0?'g':'r'}">${esc((KIND[k]||[k])[0])}: ${amt(r.totals[k])}</span>`).join('')||'<span class="mu">No entries for this filter</span>'}</div>
+  ${table([{h:'#',f:x=>`<span class="dim">${x.id}</span>`},{h:'Date',f:x=>dt(x.created_at)},{h:'Member',f:x=>whoA(x.member)},{h:'Type',f:x=>kindPill(x.kind)},{h:'Amount',n:1,f:x=>amtCell(x.amount)},{h:'Note',f:x=>`<span class="dim" style="font-size:12.5px">${esc(x.note||'')}</span>`}],r.rows,{empty:'No ledger entries match'})}
+  <div class="row sp" style="margin-top:14px"><span class="mu">${int(r.count)} entries · showing ${r.rows.length?LF.off+1:0}–${LF.off+r.rows.length}</span><div class="row"><button class="btn s sm" data-a="ldPage" data-d="-1" ${LF.off?'':'disabled'}>Newer</button><button class="btn s sm" data-a="ldPage" data-d="1" ${LF.off+100<r.count?'':'disabled'}>Older</button></div></div></div>`)};
+A.ldGo=()=>{LF.user=$('lu').value.trim();LF.kind=$('lk').value;LF.from=$('lf').value;LF.to=$('lt').value;LF.off=0;reload()};A.ldClear=()=>{Object.assign(LF,{user:'',kind:'',from:'',to:'',off:0});reload()};A.ldPage=d=>{LF.off=Math.max(0,LF.off+100*Number(d.d));reload()};
+A.ldCsv=()=>csv('ledger',(window.__lr||[]).map(x=>({id:x.id,date:x.created_at,member_id:x.member.uid,member:x.member.name,type:x.kind,amount:x.amount,note:x.note||''})));
+
+/* ===== bonus & compensation ===== */
+let BK='admin_credit';
+VIEWS.bonus=async()=>{const [rec,rev]=await Promise.all([GET('admin/ledger',{kind:BK,limit:40}),can('revenue')?GET('admin/revenue').catch(()=>null):null]),W=can('bonus','w');
+  return page('Bonus and compensation','Add or take money from a member with a written reason. Each entry goes to the ledger and the audit log.',W?`<button class="btn" data-a="bnNew">${ic('plus')}New entry</button>`:'',
+  `<div class="split"><div class="pn"><div class="hd"><h3>Recent entries</h3></div><div class="chips">${[['admin_credit','Earnings added'],['admin_debit','Earnings taken'],['deposit_refund','Deposit added'],['deposit_debit','Deposit taken']].map(c=>`<button class="${BK===c[0]?'on':''}" data-a="bnK" data-k="${c[0]}">${c[1]}</button>`).join('')}</div>${table([{h:'Date',f:x=>dt(x.created_at)},{h:'Member',f:x=>whoA(x.member)},{h:'Amount',n:1,f:x=>amtCell(x.amount)},{h:'Reason',f:x=>`<span class="dim" style="font-size:12.5px">${esc(x.note||'')}</span>`}],rec.rows,{empty:'No entries of this type yet'})}</div>
+  <div><div class="wcard rev" style="margin-bottom:18px"><div class="lb">${ic('rev')}Revenue free to pay</div><div class="chip"></div><div class="bal">${rev?money(rev.available):'—'}</div><div class="ft"><span>${rev?'Earnings credits are limited to this amount':'Revenue figures need finance access'}</span></div></div>
+  <div class="pn"><h3 style="margin-bottom:8px">How the rules work</h3><p class="mu" style="margin-bottom:8px">Adding to the earnings wallet counts as a payout, so it is paid from verified client revenue and is blocked when none is free.</p><p class="mu" style="margin-bottom:8px">Adding to the deposit wallet is for refunds and corrections. It does not use client revenue and does not start a package by itself.</p><p class="mu">Taking money never goes below zero, and locked principal cannot be taken before its unlock date.</p></div></div></div>`)};
+A.bnK=d=>{BK=d.k;reload()};
+A.bnNew=()=>modal({title:'New compensation entry',sub:'Member-facing wording is short, so keep the reason clear.',ok:'Post entry',fields:[memberField('user_id',''),{k:'wallet',l:'Wallet',t:'select',v:'earnings',o:[['earnings','Earnings wallet (withdrawable income)'],['deposit','Deposit wallet (principal)']]},{k:'direction',l:'Action',t:'select',o:[['credit','Add money'],['debit','Take money']]},{k:'amount',l:'Amount in USD',t:'number'},{k:'reason',l:'Reason',t:'textarea'}],onSubmit:async v=>{await POST('admin/compensate',{user_id:v.user_id,wallet:v.wallet,direction:v.direction,amount:Number(v.amount),reason:v.reason});toast('Entry posted');reload()}});
+/* ===== decision tasks ===== */
+let TF='open',TQ='',TCat='';
+const isoLocal=s=>{if(!s)return'';const d=new Date(s);return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,16)};
+VIEWS.tasks=async()=>{const [r,c]=await Promise.all([GET('admin/tasks',{status:TF==='all'?'':TF,q:TQ,category:TCat,limit:150}),GET('admin/clients')]),W=can('tasks','w');window.__clients=c.clients;
+  return page('Decision tasks','Questions members answer each day. Auto tasks are generated daily; add your own for paying clients.',W?`<button class="btn" data-a="tkNew">${ic('plus')}Publish task</button><button class="btn s" data-a="clNew">Add client</button><button class="btn s" data-a="tkSettle">Settle today's income</button>`:'',
+  `<div class="pn"><div class="bar"><div class="chips" style="margin:0">${[['open','Open'],['closed','Closed or paused'],['all','All']].map(x=>`<button class="${TF===x[0]?'on':''}" data-a="tkF" data-s="${x[0]}">${x[1]}</button>`).join('')}</div><input class="in grow" data-in="tq" placeholder="Search question text" value="${esc(TQ)}"><select class="in" data-ch="tcat"><option value="">All categories</option>${r.categories.map(x=>`<option ${TCat===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+  ${table([{h:'Question',f:x=>`<div style="max-width:420px">${esc(x.question)}</div><div class="dim" style="font-size:12px">${esc(x.category||'No category')} · ${esc(x.client)}</div>`},{h:'Options',f:x=>`<span class="dim" style="font-size:12px">${esc((x.options||[]).join(' / '))}</span>`},{h:'Reward',n:1,f:x=>money(x.value)},{h:'Answers',n:1,f:x=>int(x.decisions)},{h:'State',f:x=>st(x.state)+(x.auto?' '+pill('auto','v'):'')},{h:'Closes',f:x=>x.closes_at?dt(x.closes_at):'<span class="dim">Never</span>'},{h:'',f:x=>`<div class="row" style="flex-wrap:nowrap"><a class="btn s sm" href="#/evaluation/${x.id}" style="text-decoration:none">Results</a>${W?` <button class="btn s sm" data-a="tkEdit" data-id="${x.id}">Edit</button>${x.state==='open'?` <button class="btn s sm" data-a="tkState" data-id="${x.id}" data-s="pause">Pause</button>`:` <button class="btn s sm" data-a="tkState" data-id="${x.id}" data-s="resume">Resume</button>`}${x.decisions===0?` <button class="btn s sm" data-a="tkState" data-id="${x.id}" data-s="delete">Delete</button>`:''}${!x.auto&&x.decisions>0?` <button class="btn g sm" data-a="tkPay" data-id="${x.id}">Close and pay</button>`:''}`:''}</div>`}],r.tasks,{empty:'No tasks match'})}</div>`)};
+A.tkF=d=>{TF=d.s;reload()};IN.tq=deb(el=>{TQ=el.value.trim();reload()},450);IN.tcat=el=>{TCat=el.value;reload()};
+A.tkNew=()=>modal({title:'Publish a task',sub:'Members see it at once. Rewards are paid only from verified client revenue.',ok:'Publish task',fields:[{k:'client_id',l:'Client',t:'select',o:(window.__clients||[]).map(c=>[c.id,c.name])},{k:'question',l:'Question',t:'textarea'},{k:'options',l:'Options, one per line',t:'textarea',ph:'Yes\nNo'},{k:'value',l:'Reward value per decision (USD)',t:'number',v:'0.1'},{k:'closes_at',l:'Closes at (optional)',t:'datetime-local'}],
+  onSubmit:async v=>{const o=v.options.split('\n').map(x=>x.trim()).filter(Boolean);if(o.length<2)throw new Error('Give at least two options, one per line');await POST('admin/task',{client_id:v.client_id,question:v.question,options:o,value_per_decision:Number(v.value),closes_at:v.closes_at?new Date(v.closes_at).toISOString():null});toast('Task published');reload()}});
+A.clNew=()=>modal({title:'Add a client',ok:'Add client',fields:[{k:'name',l:'Client name'},{k:'contract_ref',l:'Contract reference'}],onSubmit:async v=>{await POST('admin/client',v);toast('Client added');reload()}});
+A.tkSettle=()=>ask('Settle today\'s income now?','Runs every bot to completion and credits all finished decisions for today. It also runs by itself each night.','Settle income',async()=>{const r=await POST('admin/close-auto');toast('Settled. '+(r.bot_decisions||0)+' bot decisions submitted.');reload()});
+A.tkEdit=async d=>{const r=await GET('admin/tasks',{limit:300}),x=r.tasks.find(t=>t.id===d.id);if(!x)return toast('Task not found',1);const locked=x.decisions>0;
+  modal({title:'Edit task',sub:locked?'Members have answered, so the question and options are locked. You can still change the reward, category and closing time.':'',ok:'Save task',fields:(locked?[]:[{k:'question',l:'Question',t:'textarea',v:x.question},{k:'options',l:'Options, one per line',t:'textarea',v:(x.options||[]).join('\n')}]).concat([{k:'value',l:'Reward value per decision (USD)',t:'number',v:x.value},{k:'category',l:'Category',v:x.category},{k:'closes_at',l:'Closes at',t:'datetime-local',v:isoLocal(x.closes_at),hint:'Clear it to keep the task open with no end'}]),
+  onSubmit:async v=>{const b={id:x.id,value_per_decision:Number(v.value),category:v.category,closes_at:v.closes_at?new Date(v.closes_at).toISOString():null};if(!locked){b.question=v.question;b.options=v.options.split('\n').map(z=>z.trim()).filter(Boolean)}await POST('admin/task-edit',b);toast('Task saved');reload()}})};
+A.tkState=d=>{const m={pause:['Pause this task?','Members can no longer answer it. You can resume it later.','Pause task'],resume:['Resume this task?','Members can answer it again.','Resume task'],delete:['Delete this task?','It has no answers, so nothing else is affected.','Delete task']}[d.s];ask(m[0],m[1],m[2],async()=>{await POST('admin/task-state',{id:d.id,action:d.s});toast('Done');reload()},d.s==='delete')};
+A.tkPay=d=>ask('Close this task and pay rewards?','Works out the crowd majority, scores each answer and pays rewards and team bonuses, but only while verified client revenue covers them.','Close and pay',async()=>{const r=await POST('admin/close',{task_id:d.id});setTimeout(()=>modal({title:'Task closed',body:`<dl class="kv"><dt>Answers scored</dt><dd>${int(r.decisions_scored)}</dd><dt>Rewards paid</dt><dd>${money(r.rewards_paid)}</dd><dt>Team bonuses paid</dt><dd>${money(r.referral_bonuses_paid)}</dd></dl>${r.stopped?`<p class="a" style="margin-top:12px;font-weight:600">${esc(r.stopped)}</p>`:''}`}),60);reload()});
+
+/* ===== evaluation ===== */
+VIEWS.evaluation=async(arg)=>{if(arg){const r=await GET('admin/evaluation',{task_id:arg}),mx=Math.max(1,...Object.values(r.distribution));
+  return page('Task results','How members answered, and how far each answer agrees with the crowd.',`<a class="btn s" href="#/evaluation" style="text-decoration:none">All evaluation</a>`,
+  `<div class="pn"><h3 style="font-size:20px;margin-bottom:6px">${esc(r.task.question)}</h3><p class="mu">${esc(r.task.category||'')} · reward ${money(r.task.value)} per decision</p></div>
+  <div class="figs">${fig('Answers',int(r.total),'','',{count:r.total})}${fig('Crowd majority',r.majority==null?'—':esc(r.task.options[r.majority]||'Option '+(r.majority+1)),'wins the accuracy score','g')}${fig('Agreement',r.agreement+'%','members on the majority answer','b')}</div>
+  <div class="split"><div class="pn"><div class="hd"><h3>Answer split</h3></div>${r.task.options.map((o,i)=>{const n=r.distribution[i]||0;return`<div class="hbar" style="grid-template-columns:150px 1fr 70px"><span>${esc(o)}${r.majority===i?' '+pill('majority','g'):''}</span><div class="meter ${r.majority===i?'':'w'}"><i style="width:${Math.max(2,100*n/mx)}%"></i></div><span>${n} (${r.total?Math.round(100*n/r.total):0}%)</span></div>`}).join('')}<p class="mu" style="margin-top:16px">Accuracy is 100 when a member matches the majority and 30 when not. Scores cannot be edited after payment because the ledger is permanent. To correct a member, post a compensation entry.</p></div>
+  <div class="pn"><div class="hd"><h3>Answers (latest 300)</h3></div>${table([{h:'Member',f:x=>whoA(x)},{h:'Answer',f:x=>esc(r.task.options[x.answer]||'Option '+(x.answer+1))+(x.bot?' '+pill('bot','v'):'')},{h:'Confidence',n:1,f:x=>x.confidence+'%'},{h:'Accuracy',n:1,f:x=>x.accuracy==null?'—':x.accuracy+'%'},{h:'Reward',n:1,f:x=>x.reward==null?'—':money(x.reward)}],r.decisions,{empty:'No answers yet'})}</div></div>`)}
+  const [r,t]=await Promise.all([GET('admin/evaluation'),GET('admin/tasks',{limit:12})]);
+  return page('Evaluation','Answer quality over the last 7 days.','',`<div class="figs">${fig('Decisions',int(r.decisions),'last 7 days','',{count:r.decisions})}${fig('Average accuracy',r.avg_accuracy+'%','matches with the crowd','g')}${fig('Bot share',r.bot_share+'%','of all decisions','b')}</div>
+  <div class="split"><div class="pn"><div class="hd"><h3>Most accurate members</h3></div>${table([{h:'Member',f:x=>whoA(x)},{h:'Decisions',n:1,f:x=>int(x.decisions)},{h:'Accuracy',n:1,f:x=>`<b class="g">${x.avg_accuracy}%</b>`},{h:'Rewards',n:1,f:x=>money(x.reward)},{h:'Bot share',n:1,f:x=>x.bot_share+'%'}],r.leaders,{empty:'Not enough scored decisions yet',hint:'Members need 3 or more scored decisions.'})}</div>
+  <div class="pn"><div class="hd"><h3>Recent tasks</h3></div>${table([{h:'Question',f:x=>`<div style="max-width:260px">${esc(x.question)}</div>`},{h:'Answers',n:1,f:x=>int(x.decisions)},{h:'',f:x=>`<a href="#/evaluation/${x.id}">Results</a>`}],t.tasks,{empty:'No tasks yet'})}</div></div>`)};
+
+/* ===== revenue & payouts ===== */
+VIEWS.revenue=async()=>{const r=await GET('admin/revenue'),W=can('revenue','w'),S=can('settings','w'),cl=r.clients||[],nm=id=>(cl.find(c=>c.id===id)||{}).name||'Unknown client';window.__cl2=cl;window.__rv=r;
+  const cov=r.days_of_cover==null?'—':r.days_of_cover.toFixed(1)+' days',use=r.revenue>0?Math.min(100,Math.round(100*r.paid/(r.revenue*r.share/100))):0;
+  return page('Revenue and payouts','Members are paid only from verified client revenue. Nothing else funds income or team bonus.',W?`<button class="btn" data-a="rvPay">Record client payment</button><button class="btn s" data-a="rvLink">Create payment link</button><button class="btn s" data-a="clNew2">Add client</button>`:'',
+  `<div class="wallets"><div class="wcard rev"><div class="lb">${ic('rev')}Verified client revenue</div><div class="chip"></div><div class="bal" data-count="${r.revenue}" data-fmt="money">${money(r.revenue)}</div><div class="ft"><span>Paid ${money(r.paid)}<br>Free to pay ${money(r.available)}</span><div class="ring" style="--p:${use};color:#02140d"><span>${use}%</span></div></div></div>
+  <div class="wcard dep"><div class="lb">${ic('book')}Needed per day</div><div class="chip"></div><div class="bal">${money(r.need_min_per_day)}–${money(r.need_max_per_day)}</div><div class="ft"><span>Low to high, with team bonus<br>Paid today ${money(r.paid_today)}</span></div></div>
+  <div class="wcard earn"><div class="lb">${ic('shield')}Cover at the high rate</div><div class="chip"></div><div class="bal">${cov}</div><div class="ft"><span>${r.days_of_cover!=null&&r.days_of_cover<1?'Revenue will run short today':'Free revenue divided by daily need'}</span></div></div></div>
+  <div class="two"><div class="pn" style="${r.simulation?'border-color:var(--gold)':''}"><div class="hd"><h3>Test mode (simulated payments)</h3>${r.simulation?pill('ON','a'):pill('off','x')}</div><p class="mu" style="margin-bottom:12px">For testing before launch. It adds a verified client payment without real money so income can be credited. Simulated so far: <b>${money(r.simulated_total)}</b>. Turn it off before launch.</p><div class="row">${S?`<button class="btn s" data-a="simToggle" data-on="${r.simulation?'off':'on'}">Turn ${r.simulation?'off':'on'}</button>`:''}${W&&r.simulation?`<button class="btn" data-a="simAdd">Add simulated payment</button>`:''}</div></div>
+  <div class="pn"><div class="hd"><h3>Payout share</h3><b>${r.share}%</b></div><p class="mu" style="margin-bottom:12px">The part of verified revenue members may receive. The rest stays with the company. Each day's income is the smaller of the formula and what revenue covers.</p>${S?`<button class="btn s" data-a="shareEdit" data-v="${r.share}">Change share</button>`:''}</div></div>
+  <div class="pn"><div class="hd"><h3>Client payments</h3></div>${table([{h:'Received',f:x=>dt(x.received_at)},{h:'Client',f:x=>esc(nm(x.client_id))},{h:'Amount',n:1,f:x=>`<b>${money(x.amount)}</b>`},{h:'Status',f:x=>(x.verified?pill('verified','g'):pill('waiting','a'))+(x.simulated?' '+pill('simulated','a'):'')},{h:'Gateway',f:x=>esc(x.np_status||'')+(x.invoice_url&&!x.verified?` <a href="${esc(x.invoice_url)}" target="_blank" rel="noopener">Payment link</a>`:'')},{h:'Reference',f:x=>`<span class="dim" style="font-size:12px">${esc(x.bank_ref||'')}</span>`},{h:'',f:x=>W&&!x.verified?`<button class="btn g sm" data-a="rvVerify" data-id="${x.id}" data-m="${x.amount}">Mark verified</button>`:''}],r.payments,{empty:'No client payments yet',hint:'Record the first one when a client pays.'})}</div>`)};
+A.clNew2=A.clNew;
+A.rvPay=()=>modal({title:'Record a client payment',sub:'It stays unverified until you confirm the money is in the company bank account.',ok:'Record payment',fields:[{k:'client_id',l:'Client',t:'select',o:(window.__cl2||[]).map(c=>[c.id,c.name])},{k:'amount',l:'Amount in USD',t:'number'},{k:'bank_ref',l:'Bank reference'}],onSubmit:async v=>{await POST('admin/payment',{client_id:v.client_id,amount:Number(v.amount),bank_ref:v.bank_ref});toast('Payment recorded');reload()}});
+A.rvVerify=d=>ask('Mark '+money(d.m)+' as verified?','Only do this when the money has really arrived. Verified revenue immediately allows member income to be paid.','Mark verified',async()=>{await POST('admin/verify',{payment_id:d.id});toast('Verified. Revenue updated.');reload()});
+A.rvLink=()=>modal({title:'Create a payment link',sub:'The client pays online. The payment is verified automatically when the gateway confirms it.',ok:'Create link',fields:[{k:'client_id',l:'Client',t:'select',o:(window.__cl2||[]).map(c=>[c.id,c.name])},{k:'amount',l:'Amount in USD',t:'number'}],onSubmit:async v=>{const r=await POST('admin/client-invoice',{client_id:v.client_id,amount:Number(v.amount)});setTimeout(()=>modal({title:'Payment link ready',body:`<div class="pre">${esc(r.invoice_url)}</div><div class="row" style="margin-top:12px"><button type="button" class="btn s" data-a="copy" data-t="${esc(r.invoice_url)}">Copy link</button></div>`}),60);reload()}});
+A.simToggle=d=>ask('Turn test mode '+d.on+'?',d.on==='on'?'Lets you add simulated revenue for testing.':'Simulated payments stop. Existing simulated revenue stays until you reset the test data.','Turn '+d.on,async()=>{await POST('admin/setting',{key:'simulation_mode',value:d.on});toast('Test mode '+d.on);reload()});
+A.simAdd=()=>modal({title:'Add a simulated payment',sub:'Test only. No money moves.',ok:'Add payment',fields:[{k:'amount',l:'Amount in USD',t:'number',v:'1000'}],onSubmit:async v=>{await POST('admin/simulate-payment',{amount:Number(v.amount)});toast('Simulated payment added');reload()}});
+A.shareEdit=d=>modal({title:'Payout share',sub:'Percent of verified revenue members may receive (1 to 100).',ok:'Save share',fields:[{k:'v',l:'Percent',t:'number',v:d.v}],onSubmit:async v=>{const n=Math.max(1,Math.min(100,Number(v.v)||100));await POST('admin/setting',{key:'payout_share_pct',value:String(n)});toast('Share is now '+n+'%');reload()}});
+
+/* ===== expenses & P&L ===== */
+VIEWS.expenses=async()=>{const [e,p]=await Promise.all([GET('admin/expenses'),GET('admin/pnl')]),W=can('expenses','w'),T=p.totals,mx=Math.max(1,...p.revenue_by_month,...p.payouts_by_month,...p.expenses_by_month);
+  const col=(a,c)=>`<i style="height:${Math.max(2,100*a/mx)}%;background:${c}" title="${money(a)}"></i>`;
+  return page('Expenses and P&L','What the business earns from clients, what it pays members, and what it spends.',W?`<button class="btn" data-a="exNew">${ic('plus')}Add expense</button>`:'',
+  `<div class="figs">${fig('Client revenue',money(T.revenue),'verified, real money','g',{count:T.revenue,fmt:'money'})}${fig('Paid to members',money(T.payouts),'rewards, bonuses, credits','a',{count:T.payouts,fmt:'money'})}${fig('Expenses',money(T.expenses),'','r',{count:T.expenses,fmt:'money'})}${fig('Net result',money(T.net_real),T.simulated_revenue>0?'excludes '+money(T.simulated_revenue)+' simulated revenue':'revenue − expenses − real payouts',T.net_real>=0?'g':'r',{count:T.net_real,fmt:'money'})}</div>
+  <div class="split"><div class="pn"><div class="hd"><h3>Six months</h3><span class="row"><span class="pill g">Revenue</span><span class="pill a">Payouts</span><span class="pill r">Expenses</span></span></div><div class="bars" style="height:170px;gap:18px">${p.months.map((m,i)=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;height:100%"><div class="bars" style="height:100%;gap:3px">${col(p.revenue_by_month[i],'var(--mint)')}${col(p.payouts_by_month[i],'var(--gold)')}${col(p.expenses_by_month[i],'var(--coral)')}</div><span class="dim" style="font-size:12px;text-align:center">${m.slice(5)}/${m.slice(2,4)}</span></div>`).join('')}</div></div>
+  <div class="pn"><div class="hd"><h3>By category</h3></div>${Object.keys(e.by_category).length?hbars(Object.entries(e.by_category),money):'<p class="mu">No expenses yet.</p>'}</div></div>
+  <div class="pn"><div class="hd"><h3>Expense records</h3></div>${table([{h:'Date',f:x=>dd(x.incurred_at)},{h:'Category',f:x=>pill(x.category)},{h:'Amount',n:1,f:x=>money(x.amount)},{h:'Note',f:x=>`<span class="dim">${esc(x.note||'')}</span>`},{h:'By',f:x=>`<span class="dim">${esc(x.created_by||'')}</span>`},{h:'',f:x=>W?`<button class="btn ghost sm" data-a="exDel" data-id="${x.id}">Delete</button>`:''}],e.expenses,{empty:'No expenses recorded',hint:'Add hosting, gateway fees, salaries or marketing.'})}</div>`)};
+A.exNew=()=>modal({title:'Add an expense',ok:'Add expense',fields:[{k:'category',l:'Category',ph:'Hosting, Marketing, Salaries, Gateway fees'},{k:'amount',l:'Amount in USD',t:'number'},{k:'incurred_at',l:'Date',t:'date',v:new Date().toISOString().slice(0,10)},{k:'note',l:'Note',t:'textarea'}],onSubmit:async v=>{await POST('admin/expense',{category:v.category,amount:Number(v.amount),incurred_at:v.incurred_at,note:v.note});toast('Expense added');reload()}});
+A.exDel=d=>ask('Delete this expense record?','It is removed from the books and the deletion is written to the audit log.','Delete expense',async()=>{await POST('admin/expense-delete',{id:d.id});toast('Deleted');reload()},true);
+
+/* ===== support tickets ===== */
+let KF='open';window.__tk=[];
+VIEWS.tickets=async()=>{const r=await GET('admin/tickets',{status:KF==='all'?'':KF}),W=can('tickets','w'),c=r.counts||{};window.__tk=r.tickets;
+  return page('Support tickets','Questions and complaints from members.',W?`<button class="btn" data-a="tkNew2">${ic('plus')}New ticket</button>`:'',
+  `<div class="pn"><div class="chips">${[['open','Open'],['pending','Waiting on member'],['resolved','Resolved'],['closed','Closed'],['all','All']].map(x=>`<button class="${KF===x[0]?'on':''}" data-a="kfF" data-s="${x[0]}">${x[1]}${c[x[0]]?' · '+c[x[0]]:''}</button>`).join('')}</div>
+  ${table([{h:'Subject',f:x=>`<b>${esc(x.subject)}</b><div class="dim" style="font-size:12px;max-width:380px">${esc((x.body||'').slice(0,100))}</div>`},{h:'Member',f:x=>x.user_id?whoA(x.member):'<span class="dim">Internal</span>'},{h:'Priority',f:x=>pill(x.priority,x.priority==='high'?'r':x.priority==='low'?'x':'')},{h:'Status',f:x=>st(x.status)},{h:'Opened',f:x=>ago(x.created_at)}],r.tickets,{row:x=>`class="click" data-a="tkOpen" data-id="${x.id}"`,empty:'No tickets here',hint:'Members can open tickets from the app once it is connected.'})}</div>`)};
+A.kfF=d=>{KF=d.s;reload()};A.tkNew2=()=>ticketModal('');
+function ticketModal(uid){modal({title:'New ticket',sub:'Logs a case on behalf of a member or for internal follow-up.',ok:'Create ticket',fields:[memberField('user',uid||'','Member ID or email (optional)'),{k:'subject',l:'Subject'},{k:'body',l:'Details',t:'textarea'},{k:'priority',l:'Priority',t:'select',v:'normal',o:[['low','Low'],['normal','Normal'],['high','High']]}],onSubmit:async v=>{await POST('admin/ticket',v);toast('Ticket created');if(cur==='tickets')reload()}})}
+A.tkOpen=d=>{const x=(window.__tk||[]).find(t=>t.id===d.id);if(!x)return;modal({title:x.subject,sub:(x.user_id?esc(x.member.name)+' · '+esc(x.member.uid)+' · ':'')+ago(x.created_at),ok:'Save',fields:[],body:`<div class="pre" style="margin-bottom:14px">${esc(x.body||'(no details)')}</div>${x.admin_reply?`<p class="mu" style="margin-bottom:6px">Last reply by ${esc(x.replied_by||'admin')}:</p><div class="pre" style="margin-bottom:14px">${esc(x.admin_reply)}</div>`:''}${[{k:'admin_reply',l:'Reply to member',t:'textarea'},{k:'status',l:'Status',t:'select',v:x.status,o:[['open','Open'],['pending','Waiting on member'],['resolved','Resolved'],['closed','Closed']]},{k:'priority',l:'Priority',t:'select',v:x.priority,o:[['low','Low'],['normal','Normal'],['high','High']]}].map(field).join('')}`,
+  onSubmit:can('tickets','w')?async v=>{const b={id:x.id,status:v.status,priority:v.priority};if(v.admin_reply)b.admin_reply=v.admin_reply;await POST('admin/ticket-update',b);toast('Ticket updated');reload()}:null})};
+
+/* ===== CMS ===== */
+let CK='';window.__cms=[];
+VIEWS.cms=async()=>{const r=await GET('admin/cms'),W=can('cms','w'),items=r.items.filter(i=>!CK||i.kind===CK);window.__cms=r.items;
+  return page('Content (CMS)','FAQs, policies, announcements and banners for the member app.',W?`<button class="btn" data-a="cmEdit" data-k="">${ic('plus')}New item</button>`:'',
+  `<div class="pn"><div class="chips">${[['','All'],['faq','FAQs'],['policy','Policies'],['announcement','Announcements'],['banner','Banners'],['page','Pages']].map(x=>`<button class="${CK===x[0]?'on':''}" data-a="cmF" data-s="${x[0]}">${x[1]}</button>`).join('')}</div>${table([{h:'Title',f:x=>`<b>${esc(x.title)}</b><div class="dim" style="font-size:12px">${esc(x.key)}</div>`},{h:'Type',f:x=>pill(x.kind,'v')},{h:'Visible to members',f:x=>x.published?pill('published','g'):pill('draft','x')},{h:'Order',n:1,f:x=>x.sort},{h:'Updated',f:x=>`<span class="mu">${ago(x.updated_at)}</span><div class="dim" style="font-size:12px">${esc(x.updated_by||'')}</div>`},{h:'',f:x=>W?`<button class="btn s sm" data-a="cmEdit" data-k="${esc(x.key)}">Edit</button> <button class="btn ghost sm" data-a="cmDel" data-k="${esc(x.key)}">Delete</button>`:''}],items,{empty:'No content yet',hint:'Published items are served to the app at /api/cms.'})}</div>`)};
+A.cmF=d=>{CK=d.s;reload()};
+A.cmEdit=d=>{const x=(window.__cms||[]).find(i=>i.key===d.k)||{kind:'faq',published:false,sort:0};modal({title:d.k?'Edit content':'New content',ok:'Save',fields:[{k:'title',l:'Title',v:x.title},{k:'key',l:'Short name (used in links)',v:x.key,ro:!!d.k,hint:d.k?'Cannot change after creation':'Letters, numbers and dashes'},{k:'kind',l:'Type',t:'select',v:x.kind,o:[['faq','FAQ'],['policy','Policy'],['announcement','Announcement'],['banner','Banner'],['page','Page']]},{k:'body',l:'Text',t:'textarea',v:x.body},{k:'sort',l:'Order (lowest first)',t:'number',v:x.sort},{k:'published',l:'Show to members',t:'check',v:x.published}],
+  onSubmit:async v=>{await POST('admin/cms-save',{key:v.key||v.title,kind:v.kind,title:v.title,body:v.body,published:v.published,sort:Number(v.sort)||0});toast('Saved');reload()}})};
+A.cmDel=d=>ask('Delete this item?','It disappears from the app at once.','Delete',async()=>{await POST('admin/cms-delete',{key:d.k});toast('Deleted');reload()},true);
+
+/* ===== telegram ===== */
+VIEWS.telegram=async()=>{const r=await GET('admin/telegram'),W=can('telegram','w'),s=r.settings||{};
+  return page('Telegram bot','Connection status and Mini App settings for @ADCE_DecisionBot.','',`<div class="two"><div class="pn"><div class="hd"><h3>Connection</h3></div>
+  <div class="ck-line"><i class="ok-dot ${r.token_set?'':'off'}"></i><div><b>Bot token</b><div class="mu">${r.token_set?'TELEGRAM_BOT_TOKEN is set in Vercel':'Not set. Add TELEGRAM_BOT_TOKEN in Vercel and redeploy.'}</div></div></div>
+  <div class="ck-line"><i class="ok-dot ${r.bot&&!r.bot.error?'':r.token_set?'bad':'off'}"></i><div><b>Telegram check</b><div class="mu">${r.bot?(r.bot.error?esc(r.bot.error):'Connected as @'+esc(r.bot.username)+' ('+esc(r.bot.name)+')'):'Not checked'}</div></div></div>
+  ${W&&r.token_set?`<button class="btn" style="margin-top:14px" data-a="tgMenu" data-u="${esc(s.miniapp_url||'')}">Set the Mini App menu button</button>`:''}
+  <p class="mu" style="margin-top:14px">Messages to all members are not available yet, because members' Telegram IDs are not collected at sign-up.</p></div>
+  <div class="pn"><div class="hd"><h3>Settings</h3></div><form id="tgf">${[{k:'bot_username',l:'Bot username',v:s.bot_username||'ADCE_DecisionBot'},{k:'miniapp_url',l:'Mini App address',v:s.miniapp_url||'',ph:'https://adce-zeta.vercel.app'},{k:'welcome_text',l:'Welcome text',t:'textarea',v:s.welcome_text},{k:'support_contact',l:'Support contact',v:s.support_contact,hint:'Shown to members who need help'}].map(f=>field(Object.assign({ro:!W&&f.t!=='textarea'},f))).join('')}</form>${W?`<button class="btn" data-a="tgSave">Save settings</button>`:''}</div></div>`)};
+A.tgSave=async()=>{try{await POST('admin/telegram-save',vals($('tgf')));toast('Settings saved')}catch(e){toast(e.message,1)}};
+A.tgMenu=d=>modal({title:'Set the Mini App menu button',sub:'Changes the button next to the message box in the bot chat. It opens your Mini App.',ok:'Update button',fields:[{k:'url',l:'Mini App address',v:d.u,ph:'https://...'},{k:'text',l:'Button label',v:'Open ADCE'}],onSubmit:async v=>{await POST('admin/telegram-menu',v);toast('Menu button updated')}});
+
+/* ===== payment gateway ===== */
+VIEWS.gateway=async()=>{const [g,s]=await Promise.all([GET('admin/gateway'),GET('admin/settings')]),W=can('gateway','w'),S=can('settings','w'),set={};s.settings.forEach(x=>{set[x.key]=x.value});
+  const row=(ok,t,d,extra)=>`<div class="ck-line"><i class="ok-dot ${ok===null?'off':ok?'':'bad'}"></i><div class="grow"><b>${t}</b><div class="mu" style="word-break:break-all">${d}</div></div>${extra||''}</div>`;
+  return page('Payment gateway','Where deposits come in and client payments are verified. Secret keys live in Vercel and are never shown here.',W?`<button class="btn s" data-a="gwPing">Test NOWPayments connection</button>`:'',
+  `<div class="two"><div class="pn"><div class="hd"><h3>NOWPayments</h3>${g.nowpayments.sandbox?pill('sandbox','a'):pill('live','g')}</div>${row(g.nowpayments.api_key,'API key',g.nowpayments.api_key?'Set in Vercel':'Missing. Add NOWPAYMENTS_API_KEY.')}${row(g.nowpayments.ipn_secret,'IPN secret',g.nowpayments.ipn_secret?'Set in Vercel':'Missing. Add NOWPAYMENTS_IPN_SECRET so payments can be confirmed.')}${row(null,'IPN callback address',esc(g.nowpayments.ipn_url),`<button class="btn s sm" data-a="copy" data-t="${esc(g.nowpayments.ipn_url)}">Copy</button>`)}<p class="mu" style="margin-top:10px">Paste the callback address into the NOWPayments dashboard under IPN settings. Connection address: ${esc(g.nowpayments.api_url)}</p></div>
+  <div class="pn"><div class="hd"><h3>Other services</h3></div>${row(g.email.resend_key,'Email (password reset codes)',g.email.resend_key?'RESEND_API_KEY is set. Sending from '+esc(g.email.mail_from||'default sender'):'Missing. Add RESEND_API_KEY and MAIL_FROM.')}${row(g.cron.secret,'Nightly income job',g.cron.secret?'CRON_SECRET is set':'Missing. Add CRON_SECRET so daily settling runs by itself.')}${row(!!g.public_url,'Public address',g.public_url?esc(g.public_url):'Missing. Add PUBLIC_URL, for example https://adce-zeta.vercel.app')}${row(g.telegram_token,'Telegram bot token',g.telegram_token?'Set':'Missing. Add TELEGRAM_BOT_TOKEN.')}${row(!g.simulation,'Test mode',g.simulation?'Simulated payments are ON. Turn off before launch.':'Off. Only real payments count.')}</div></div>
+  <div class="pn"><div class="hd"><h3>Manual deposit details</h3>${S?`<button class="btn s sm" data-a="gwAddr" data-a1="${esc(set.deposit_address||'')}" data-n="${esc(set.deposit_network||'USDT (TRC20)')}">Edit</button>`:''}</div><p class="sub">Members who pay by hand are shown this address and network.</p><dl class="kv"><dt>Wallet address</dt><dd>${esc(set.deposit_address||'Not set')}</dd><dt>Network</dt><dd>${esc(set.deposit_network||'USDT (TRC20)')}</dd></dl></div>`)};
+A.gwPing=async()=>{try{const r=await POST('admin/gateway-ping');toast(r.ok?'NOWPayments answered in '+r.ms+' ms'+(r.message?' · '+r.message:''):'NOWPayments replied '+r.http+(r.message?': '+r.message:''),!r.ok)}catch(e){toast(e.message,1)}};
+A.gwAddr=d=>modal({title:'Manual deposit details',ok:'Save',fields:[{k:'a',l:'Wallet address',v:d.a1},{k:'n',l:'Network',v:d.n}],onSubmit:async v=>{if(v.a)await POST('admin/setting',{key:'deposit_address',value:v.a});if(v.n)await POST('admin/setting',{key:'deposit_network',value:v.n});toast('Saved');reload()}});
+
+/* ===== admin roles ===== */
+const MODNAME={dashboard:'Dashboard',users:'Users',impersonate:'Log in as member',tasks:'Decision tasks',evaluation:'Evaluation',deposits:'Deposits',cycles:'Packages',ledger:'Ledger',withdrawals:'Withdrawals',referrals:'Team and referrals',ranks:'Ranks',bonus:'Compensation',revenue:'Revenue',expenses:'Expenses',tickets:'Support tickets',cms:'Content',telegram:'Telegram',gateway:'Gateway',admins:'Admin roles',reports:'Reports',security:'Security and audit',system:'System',settings:'Settings values'};
+const ROLEHELP={super:'Everything, including admin accounts and logging in as a member.',finance:'Deposits, withdrawals, packages, compensation, revenue and expenses.',support:'Members, tickets and read-only money views.',content:'Decision tasks, content and Telegram settings.',viewer:'Read-only access to most pages.'};
+VIEWS.admins=async()=>{const r=await GET('admin/admins');window.__ad=r.admins;
+  return page('Admin roles','Who can sign in to this panel and what each person may do.',`<button class="btn" data-a="adEdit" data-e="">${ic('plus')}Add admin</button>`,
+  `<div class="pn"><div class="hd"><h3>Admin accounts</h3></div>${table([{h:'Email',f:x=>`<b>${esc(x.email)}</b>`},{h:'Role',f:x=>pill(x.role,x.role==='super'?'v':'')},{h:'Access',f:x=>x.active?pill('active','g'):pill('disabled','r')},{h:'Last sign-in',f:x=>x.last_login_at?ago(x.last_login_at):'<span class="dim">Never</span>'},{h:'Created',f:x=>dd(x.created_at)},{h:'',f:x=>`<button class="btn s sm" data-a="adEdit" data-e="${esc(x.email)}">Edit</button>`}],r.admins,{empty:'No admin accounts yet'})}</div>
+  <div class="pn"><div class="hd"><h3>What each role can do</h3></div><div class="row" style="margin-bottom:14px">${r.roles.map(x=>`<div style="flex:1 1 200px"><b>${esc(x)}</b><div class="mu" style="font-size:12.5px">${esc(ROLEHELP[x]||'')}</div></div>`).join('')}</div><div class="tbl"><table><thead><tr><th>Area</th>${r.roles.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${Object.keys(MODNAME).map(m=>`<tr><td>${esc(MODNAME[m])}</td>${r.roles.map(x=>{const p=(r.permissions[x]||{})[m];return`<td>${p==='w'?pill('manage','g'):p==='r'?pill('view',''):'<span class="dim">—</span>'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div></div>`)};
+A.adEdit=d=>{const x=(window.__ad||[]).find(a=>a.email===d.e)||{role:'support',active:true};modal({title:d.e?'Edit '+d.e:'Add an admin',ok:'Save admin',fields:[{k:'email',l:'Email',v:x.email,ro:!!d.e},{k:'role',l:'Role',t:'select',v:x.role,o:['super','finance','support','content','viewer'].map(r=>[r,r+': '+ROLEHELP[r]])},{k:'active',l:'Can sign in',t:'check',v:x.active},{k:'password',l:d.e?'New password (leave blank to keep)':'Password',t:'password',hint:'At least 10 characters'}],
+  onSubmit:async v=>{const b={email:d.e||v.email,role:v.role,active:v.active};if(v.password)b.password=v.password;await POST('admin/admin-save',b);toast('Admin saved');reload()}})};
+
+/* ===== reports ===== */
+VIEWS.reports=async()=>{const R=[['users','Members','Everyone, with status, sponsor and wallet balances'],['ledger','Ledger','Every money movement in the date range'],['deposits','Deposit requests','Amounts, status and references'],['withdrawals','Withdrawals','Requests, addresses and payout hashes'],['cycles','Packages','Amount, earned, lock and status'],['expenses','Expenses','Business costs by date and category']];
+  return page('Reports','Download data as a CSV file that opens in Excel or Google Sheets. Each download is written to the audit log.','',`<div class="pn"><div class="bar"><label class="f" style="margin:0">From</label><input class="in" id="rf" type="date"><label class="f" style="margin:0">To</label><input class="in" id="rt" type="date"><span class="mu">Leave both empty for all time</span></div></div>
+  <div class="three">${R.map(x=>`<div class="pn" style="margin:0"><h3>${x[1]}</h3><p class="mu" style="margin:6px 0 14px">${x[2]}</p><button class="btn s" data-a="rpGo" data-t="${x[0]}">${ic('dl')}Download CSV</button></div>`).join('')}</div>`)};
+A.rpGo=async(d,el)=>{el.disabled=true;try{const r=await GET('admin/report',{type:d.t,from:$('rf').value,to:$('rt').value});csv('adce-'+d.t,r.rows);if(r.rows.length)toast(int(r.rows.length)+' rows downloaded')}catch(e){toast(e.message,1)}el.disabled=false};
+
+/* ===== security & audit ===== */
+let AF={action:'',actor:''};
+VIEWS.security=async()=>{const [s,a]=await Promise.all([GET('admin/security'),GET('admin/audit',{action:AF.action,actor:AF.actor,limit:200})]);
+  return page('Security and audit','Who signed in, who acted as a member, and every change made in this panel.','',`<div class="figs">${fig('Failed sign-ins, 24 hours',int(s.failed_24h),Object.keys(s.failed_by_actor).length?Object.keys(s.failed_by_actor).slice(0,2).map(k=>esc(k)).join(', '):'none','' ,{})}${fig('Member logins by admins',int(s.impersonations.length),'latest 30','v')}${fig('Money actions, 7 days',int(s.money_actions.length),'deposits, withdrawals, packages, credits','a')}</div>
+  <div class="two"><div class="pn"><div class="hd"><h3>Admin sign-ins</h3></div>${table([{h:'When',f:x=>`<span class="mu">${dt(x.at)}</span>`},{h:'Who',f:x=>esc(x.actor)},{h:'Event',f:x=>pill(x.action.replace('admin.',''),x.action==='admin.login_failed'?'r':'g')}],s.logins.slice(0,30),{empty:'No sign-ins yet'})}</div>
+  <div class="pn"><div class="hd"><h3>Logged in as a member</h3></div>${table([{h:'When',f:x=>`<span class="mu">${dt(x.at)}</span>`},{h:'Admin',f:x=>esc(x.actor)},{h:'Member',f:x=>esc(x.detail&&x.detail.user||'')},{h:'Reason',f:x=>`<span class="dim">${esc(x.detail&&x.detail.reason||'')}</span>`}],s.impersonations,{empty:'Never used'})}</div></div>
+  <div class="pn"><div class="hd"><h3>Audit log</h3></div><div class="bar"><input class="in grow" data-in="afa" placeholder="Filter by action, for example withdrawal" value="${esc(AF.action)}"><input class="in grow" data-in="afb" placeholder="Filter by person" value="${esc(AF.actor)}"></div>${table([{h:'When',f:x=>`<span class="mu">${dt(x.at)}</span>`},{h:'Who',f:x=>esc(x.actor)},{h:'Action',f:x=>pill(x.action)},{h:'Detail',f:x=>`<span class="dim" style="font-size:12px;word-break:break-all">${esc(x.detail?JSON.stringify(x.detail):'')}</span>`}],a.audit,{empty:'No entries match'})}</div>`)};
+IN.afa=deb(el=>{AF.action=el.value.trim();reload()},500);IN.afb=deb(el=>{AF.actor=el.value.trim();reload()},500);
+
+/* ===== system & health ===== */
+VIEWS.system=async()=>{const [h,s]=await Promise.all([GET('admin/health'),GET('admin/settings')]),S=can('system','w'),SV=can('settings','w');try{sessionStorage.setItem('adce_maint',h.maintenance.on?'1':'0')}catch(e){}
+  const bad=h.checks.filter(c=>!c.ok).length;
+  return page('System and health','Live checks on the database, money rules and connections.','',`<div class="wallets"><div class="wcard ${bad?'earn':'rev'}"><div class="lb">${ic('shield')}Platform health</div><div class="chip"></div><div class="bal">${bad?bad+' to check':'All clear'}</div><div class="ft"><span>${h.checks.length-bad} of ${h.checks.length} checks pass</span></div></div>
+  <div class="wcard dep"><div class="lb">${ic('server')}Database</div><div class="chip"></div><div class="bal">${h.db_ms} ms</div><div class="ft"><span>${int(h.counts.users)} members · ${int(h.counts.ledger)} ledger rows</span></div></div>
+  <div class="wcard pkg"><div class="lb">${ic('bolt')}Maintenance</div><div class="chip"></div><div class="bal">${h.maintenance.on?'ON':'Off'}</div><div class="ft"><span>${h.maintenance.on?'Members see a notice':'Members can use the app'}</span></div></div></div>
+  <div class="split"><div class="pn"><div class="hd"><h3>Money and data checks</h3></div>${h.checks.map(c=>`<div class="ck-line"><i class="ok-dot ${c.ok?'':'bad'}"></i><div class="grow"><b>${esc(c.name)}</b></div><span class="${c.ok?'mu':'r'}" style="font-weight:600">${esc(c.detail)}</span></div>`).join('')}</div>
+  <div class="pn"><div class="hd"><h3>Vercel settings</h3></div>${Object.keys(h.env).map(k=>`<div class="ck-line"><i class="ok-dot ${h.env[k]?'':'bad'}"></i><div class="grow">${esc(k)}</div><span class="${h.env[k]?'mu':'a'}">${h.env[k]?'set':'missing'}</span></div>`).join('')}</div></div>
+  <div class="two"><div class="pn"><div class="hd"><h3>Maintenance mode</h3></div><p class="mu" style="margin-bottom:12px">Blocks members from the app while you work. The admin panel keeps working.${h.maintenance.on?'<br>Message now: <b>'+esc(h.maintenance.message||'default')+'</b>':''}</p>${S?`<button class="btn ${h.maintenance.on?'g':'d'}" data-a="mtToggle" data-on="${h.maintenance.on?'0':'1'}" data-m="${esc(h.maintenance.message)}">${h.maintenance.on?'Switch maintenance off':'Switch maintenance on'}</button>`:''}</div>
+  <div class="pn"><div class="hd"><h3>Server</h3></div><dl class="kv"><dt>Time</dt><dd>${dt(h.server_time)}</dd><dt>Node</dt><dd>${esc(h.node)}</dd><dt>Region</dt><dd>${esc(h.region||'unknown')}</dd><dt>Tasks</dt><dd>${int(h.counts.tasks)}</dd><dt>Decisions</dt><dd>${int(h.counts.decisions)}</dd><dt>Packages</dt><dd>${int(h.counts.cycles)}</dd><dt>Audit rows</dt><dd>${int(h.counts.audit)}</dd></dl></div></div>
+  <div class="pn"><div class="hd"><h3>Settings values</h3></div>${table([{h:'Name',f:x=>`<b>${esc(x.key)}</b>`},{h:'Value',f:x=>`<span style="word-break:break-all">${esc(x.value)}</span>`},{h:'',f:x=>SV?`<button class="btn s sm" data-a="stEdit" data-k="${esc(x.key)}" data-v="${esc(x.value)}">Edit</button>`:''}],s.settings,{empty:'No settings stored'})}${SV?`<button class="btn s" style="margin-top:12px" data-a="stEdit" data-k="" data-v="">Add setting</button>`:''}</div>`)};
+A.mtToggle=d=>modal({title:d.on==='1'?'Switch maintenance on?':'Switch maintenance off?',sub:d.on==='1'?'Members are locked out within about 15 seconds.':'Members can use the app again.',ok:d.on==='1'?'Switch on':'Switch off',danger:d.on==='1',fields:d.on==='1'?[{k:'message',l:'Message members see',v:d.m||'ADCE is being upgraded. Please try again shortly.'}]:[],onSubmit:async v=>{await POST('admin/maintenance',{on:d.on==='1',message:v.message});try{sessionStorage.setItem('adce_maint',d.on)}catch(e){}toast('Maintenance '+(d.on==='1'?'on':'off'));pollAlerts();reload()}});
+A.stEdit=d=>modal({title:d.k?'Edit '+d.k:'Add a setting',sub:'Changes take effect at once.',ok:'Save',fields:[{k:'key',l:'Name',v:d.k,ro:!!d.k},{k:'value',l:'Value',v:d.v}],onSubmit:async v=>{if(!v.key)throw new Error('Name is required');await POST('admin/setting',{key:v.key,value:v.value});toast('Saved');reload()}});
+
+/* ===== start ===== */
+if(TOKEN)boot();
 </script></body></html>
