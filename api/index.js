@@ -89,25 +89,44 @@ async function payUplines(uid, reward) {
   return sum;
 }
 // Credit the day. Normal: only when all N decisions are done. force: settle what exists (end of day).
+async function payoutPosition() {
+  const [{ data: pos }, { data: st }] = await Promise.all([sb.rpc('revenue_position'), sb.from('app_settings').select('value').eq('key', 'payout_share_pct').maybeSingle()]);
+  const row = Array.isArray(pos) ? pos[0] : pos; const revenue = Number(row && row.revenue) || 0, paid = Number(row && row.paid) || 0;
+  const share = st && Number(st.value) > 0 ? Math.min(100, Number(st.value)) : 100;
+  return { revenue, paid, share, available: Math.max(0, revenue * share / 100 - paid) };
+}
+async function uplineFactor(uid) {
+  const [{ data: lv }, { data: anc }] = await Promise.all([sb.from('referral_levels').select('level,pct').eq('enabled', true), sb.from('referral_tree').select('ancestor,level').eq('descendant', uid)]);
+  if (!anc || !anc.length) return 0;
+  const { data: ac } = await sb.from('cycles').select('user_id').in('user_id', anc.map(a => a.ancestor)).eq('status', 'active');
+  const active = new Set((ac || []).map(c => c.user_id)); let f = 0;
+  for (const a of anc) { const l = (lv || []).find(x => x.level === a.level); if (l && active.has(a.ancestor)) f += Number(l.pct) / 100; }
+  return f;
+}
+// Credit the day. Normal: only when all N decisions are done. force: settle what exists (end of day).
+// Income = min(formula income, what verified client revenue can still fund), so the company never pays out more than it earned.
 async function settleUser(uid, force, pre) {
   const d = pre || await computeDay(uid);
   if (!d.pending.length) return { settled: 0, credited: d.credited, state: d.credited > 0 ? 'credited' : 'none' };
   if (!force && d.pending.length < d.N) return { settled: 0, credited: d.credited, state: 'waiting' };
+  const [pos, f] = await Promise.all([payoutPosition(), uplineFactor(uid)]);
+  const scale = d.total > 0 ? Math.min(1, pos.available / (1 + f) / d.total) : 0;
+  if (d.total > 0 && d.total * scale < 0.000001) return { settled: 0, pending: d.total, state: 'unfunded' };
   let paid = 0, blocked = false;
   for (const x of d.per) {
     const note = 'daily:' + d.day + ':' + x.cycle.id;
     if (d.ledgerNotes.includes(note)) continue;
-    if (x.amount <= 0) continue;
-    const { error } = await sb.from('ledger').insert({ user_id: uid, kind: 'decision_reward', amount: x.amount, cycle_id: x.cycle.id, note });
+    const amt = r6(x.amount * scale); if (amt <= 0) continue;
+    const { error } = await sb.from('ledger').insert({ user_id: uid, kind: 'decision_reward', amount: amt, cycle_id: x.cycle.id, note });
     if (error) { if (/not funded/.test(error.message)) { blocked = true; break; } continue; }
-    paid += x.amount; await payUplines(uid, x.amount);
+    paid += amt; await payUplines(uid, amt);
   }
   if (blocked) return { settled: 0, pending: d.total, state: 'unfunded' };
   const part = Math.min(100, Math.round(100 * d.pending.length / Math.max(1, d.N)));
-  const share = d.pending.length ? r6(d.total / d.pending.length) : 0;
+  const share = d.pending.length ? r6(paid / d.pending.length) : 0;
   await sb.from('decision_scores').insert(d.qs.map(x => ({ decision_id: x.id, accuracy: x.acc, participation: part, reward: share })));
-  audit('system', 'income.credit', { user: uid.slice(0, 8), day: d.day, amount: r6(paid), decisions: d.pending.length });
-  return { settled: r6(paid), state: 'credited' };
+  audit('system', 'income.credit', { user: uid.slice(0, 8), day: d.day, amount: r6(paid), formula: d.total, scale: r6(scale), decisions: d.pending.length });
+  return { settled: r6(paid), state: scale < 1 ? 'partial' : 'credited' };
 }
 async function settleAndInfo(uid, force) {
   const d = await computeDay(uid);
@@ -528,7 +547,19 @@ R['POST gateway/nowpayments'] = async (req, res, b) => {
   const calc = crypto.createHmac('sha512', secret).update(JSON.stringify(sortDeep(b))).digest('hex');
   if (!given || !safeEq(given.toLowerCase(), calc)) { audit('gateway', 'ipn.bad_signature', null); return send(res, 403, { error: 'bad signature' }); }
   const { data: row } = await sb.from('gateway_payments').select('*').eq('id', String(b.order_id || '')).maybeSingle();
-  if (!row) return send(res, 200, { ok: true, ignored: true });
+  if (!row) {
+    // a client paying a revenue invoice: verify the client payment automatically
+    const { data: cp } = await sb.from('client_payments').select('*').eq('id', String(b.order_id || '')).maybeSingle();
+    if (!cp) return send(res, 200, { ok: true, ignored: true });
+    const st = String(b.payment_status || '');
+    await sb.from('client_payments').update({ np_status: st }).eq('id', cp.id);
+    if (st === 'finished' && !cp.verified) {
+      if (!(Number(b.actually_paid) >= Number(b.pay_amount) * 0.995)) { audit('gateway', 'client_payment.underpaid', { id: cp.id }); return send(res, 200, { ok: true, underpaid: true }); }
+      const { data: ok } = await sb.from('client_payments').update({ verified: true, received_at: new Date().toISOString() }).eq('id', cp.id).eq('verified', false).select('id');
+      if (ok && ok.length) audit('gateway', 'client_payment.verified', { id: cp.id, amount: cp.amount, client: cp.client_id });
+    }
+    return send(res, 200, { ok: true });
+  }
   const status = String(b.payment_status || '');
   await sb.from('gateway_payments').update({ status, np_payment_id: b.payment_id ? String(b.payment_id) : row.np_payment_id, updated_at: new Date().toISOString() }).eq('id', row.id);
   if (status === 'finished' && !row.credited) {
@@ -542,6 +573,41 @@ R['POST gateway/nowpayments'] = async (req, res, b) => {
     }
   }
   return send(res, 200, { ok: true });
+};
+
+// ---------- Client revenue: payment link (auto-verified) + funding dashboard ----------
+R['POST admin/client-invoice'] = async (req, res, b) => {
+  if (!process.env.NOWPAYMENTS_API_KEY) return send(res, 503, { error: 'Payment gateway is not configured' });
+  const amount = Number(b.amount); if (!(amount > 0)) return send(res, 400, { error: 'Amount required' });
+  const { data: cl } = await sb.from('clients').select('id,name').eq('id', b.client_id).maybeSingle();
+  if (!cl) return send(res, 404, { error: 'Client not found' });
+  const { data: row, error } = await sb.from('client_payments').insert({ client_id: cl.id, amount, bank_ref: 'NOWPayments pending', verified: false }).select('id').single();
+  if (error) return send(res, 400, { error: error.message });
+  const base = process.env.PUBLIC_URL || ('https://' + req.headers.host);
+  try {
+    const r = await fetch(NP_BASE() + '/invoice', { method: 'POST', headers: { 'x-api-key': process.env.NOWPAYMENTS_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ price_amount: amount, price_currency: 'usd', order_id: row.id, order_description: 'ADCE client payment: ' + cl.name, ipn_callback_url: base + '/api/gateway/nowpayments' }) });
+    const inv = await r.json(); if (!r.ok || !inv.invoice_url) throw new Error('gateway');
+    await sb.from('client_payments').update({ np_invoice_id: String(inv.id || ''), invoice_url: inv.invoice_url, bank_ref: 'NOWP:' + String(inv.id || row.id) }).eq('id', row.id);
+    audit(actorOf(req), 'client_payment.link', { client: cl.id, amount });
+    return send(res, 200, { ok: true, payment_id: row.id, invoice_url: inv.invoice_url });
+  } catch (e) { await sb.from('client_payments').delete().eq('id', row.id); return send(res, 502, { error: 'Could not create the payment link' }); }
+};
+R['GET admin/revenue'] = async (req, res) => {
+  const [pos, { data: cps }, { data: cyc }, { data: usr }, { data: cl }, { data: led }] = await Promise.all([
+    payoutPosition(),
+    sb.from('client_payments').select('id,client_id,amount,verified,np_status,invoice_url,bank_ref,received_at').order('received_at', { ascending: false }).limit(50),
+    sb.from('cycles').select('user_id,principal').eq('status', 'active').limit(20000),
+    sb.from('users').select('id,auto_bot').limit(50000), sb.from('clients').select('id,name,contract_ref'),
+    sb.from('ledger').select('kind,amount,created_at').in('kind', ['decision_reward', 'referral_bonus']).gte('created_at', dayStart().toISOString())]);
+  const bot = new Set((usr || []).filter(u => u.auto_bot).map(u => u.id));
+  let needLo = 0, needHi = 0;
+  (cyc || []).forEach(c => { const b = RATE[bot.has(c.user_id) ? 'bot' : 'manual']; needLo += Number(c.principal) * b[0] / 100; needHi += Number(c.principal) * b[1] / 100; });
+  const bonusMax = 1.292;
+  const paidToday = (led || []).reduce((a, r) => a + Number(r.amount), 0);
+  return send(res, 200, { revenue: pos.revenue, paid: pos.paid, share: pos.share, available: pos.available,
+    need_min_per_day: r6(needLo), need_max_per_day: r6(needHi * bonusMax), paid_today: r6(paidToday),
+    days_of_cover: needHi > 0 ? r6(pos.available / (needHi * bonusMax)) : null, clients: cl || [], payments: cps || [], active_packages: (cyc || []).length });
 };
 
 R['POST lock'] = async (req, res, b) => {

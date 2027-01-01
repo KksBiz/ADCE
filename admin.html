@@ -70,7 +70,7 @@ async function call(m,p,b,extra){const h={'Content-Type':'application/json'};if(
 async function login(){try{const j=await call('POST','auth/admin-login',{email:$('em').value,password:$('pw').value});TOKEN=j.token;try{sessionStorage.setItem('adce_admin',TOKEN);sessionStorage.setItem('adce_admin_em',j.email)}catch(e){}$('pw').value='';start()}catch(e){toast(e.message)}}
 async function setup(){try{await call('POST','auth/admin-setup',{email:$('sem').value,password:$('spw').value},{'x-admin-key':$('sk').value});$('sk').value='';$('spw').value='';toast('Admin created. Now sign in.');$('su-form').style.display='none';$('lg-form').style.display='block'}catch(e){toast(e.message)}}
 function logout(){TOKEN=null;try{sessionStorage.clear()}catch(e){}$('app').style.display='none';$('login').style.display='block'}
-const TABS=[['overview','Overview'],['requests','Deposits & Withdrawals'],['users','Users'],['tasks','Clients & Tasks'],['settings','Settings'],['audit','Audit log']];
+const TABS=[['overview','Overview'],['requests','Deposits & Withdrawals'],['users','Users'],['revenue','Revenue & Payouts'],['tasks','Clients & Tasks'],['settings','Settings'],['audit','Audit log']];
 function start(){$('login').style.display='none';$('app').style.display='block';try{$('who').textContent=sessionStorage.getItem('adce_admin_em')||''}catch(e){}
   $('tabs').innerHTML=TABS.map(t=>`<div class="tab" data-t="${t[0]}" onclick="go('${t[0]}')">${t[1]}</div>`).join('');go(TAB)}
 async function go(t){TAB=t;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t===t));$('view').innerHTML='<small>Loading…</small>';try{await VIEWS[t]()}catch(e){$('view').innerHTML='<div class="card">'+esc(e.message)+'</div>'}}
@@ -91,6 +91,19 @@ async requests(){const [d,h]=await Promise.all([call('GET','admin/requests'),cal
  ${h.deposits.map(r=>`<tr><td>Deposit</td><td>${money(r.amount)}</td><td>${esc(r.status)}</td><td>${esc(r.tx_hash)}</td><td>${dt(r.created_at)}</td></tr>`).join('')}
  ${h.withdrawals.map(r=>`<tr><td>Withdrawal</td><td>${money(r.amount)}</td><td>${esc(r.status)}</td><td>${esc(r.tx_hash||r.address)}</td><td>${dt(r.created_at)}</td></tr>`).join('')}</table></div></div>`},
 async users(){$('view').innerHTML=`<input id="uq" placeholder="Search name, email or mobile" oninput="clearTimeout(window._t);window._t=setTimeout(loadUsers,300)"><div class="card scroll" id="ut">Loading…</div>`;await loadUsers()},
+async revenue(){const r=await call('GET','admin/revenue');
+ const cover=r.days_of_cover==null?'—':r.days_of_cover.toFixed(1)+' days';
+ const cl=(r.clients||[]);const nm=id=>{const c=cl.find(x=>x.id===id);return c?c.name:String(id).slice(0,8)};
+ $('view').innerHTML=`<h3 style="margin:6px 0 10px">Revenue &amp; payouts</h3><div class="grid">
+ ${stat('Verified client revenue',money(r.revenue),'g')}${stat('Paid to users (rewards + bonuses)',money(r.paid),'a')}${stat('Available to pay out',money(r.available),'b')}${stat('Paid today',money(r.paid_today))}
+ ${stat('Needed per day (min)',money(r.need_min_per_day))}${stat('Needed per day (max incl. team bonus)',money(r.need_max_per_day),'a')}${stat('Cover at max rate',cover,r.days_of_cover!=null&&r.days_of_cover<1?'a':'g')}${stat('Active packages',r.active_packages)}</div>
+ <div class="card"><small>Users are credited automatically: <b>min(formula income, available revenue)</b>. If revenue is short, income is reduced proportionally and the rest is not paid. Payout share currently <b>${r.share}%</b> of verified revenue.</small></div>
+ <div class="two"><div class="card"><h3>Create client payment link</h3><small>The client pays online; the payment is verified automatically when the gateway confirms it.</small>
+ <select id="ic">${cl.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><input id="ia" type="number" step="0.01" placeholder="Amount (USD)">
+ <button onclick="mkInv()">Create link</button><pre id="out" class="mu" style="white-space:pre-wrap;word-break:break-all"></pre></div>
+ <div class="card"><h3>Payout share</h3><small>How much of verified revenue may be paid to users (1–100%). Default 100.</small><input id="ps" type="number" min="1" max="100" value="${r.share}"><button onclick="post('admin/setting',{key:'payout_share_pct',value:String(Math.max(1,Math.min(100,Number(v('ps'))||100)))})">Save</button></div></div>
+ <div class="card"><h3 style="margin-bottom:8px">Client payments (latest 50)</h3><div class="scroll"><table><tr><th>Client</th><th>Amount</th><th>Status</th><th>Gateway</th><th>Date</th></tr>
+ ${(r.payments||[]).map(p=>`<tr><td>${esc(nm(p.client_id))}</td><td>${money(p.amount)}</td><td>${p.verified?'<span class="pill">verified</span>':'pending'}</td><td>${esc(p.np_status||'')}${p.invoice_url&&!p.verified?' · <a href="'+esc(p.invoice_url)+'" target="_blank" rel="noopener">link</a>':''}</td><td>${dt(p.received_at)}</td></tr>`).join('')}</table></div></div>`},
 async tasks(){$('view').innerHTML=`<div class="two"><div class="card"><h3>1. Add client</h3><input id="cn" placeholder="Client name"><input id="cr" placeholder="Contract reference"><button onclick="post('admin/client',{name:v('cn'),contract_ref:v('cr')})">Create client</button></div>
  <div class="card"><h3>2. Record client payment</h3><input id="pc" placeholder="Client ID"><input id="pa" type="number" step="0.01" placeholder="Amount (USD)"><input id="pb" placeholder="Bank reference"><button onclick="post('admin/payment',{client_id:v('pc'),amount:+v('pa'),bank_ref:v('pb')})">Record payment</button></div>
  <div class="card"><h3>3. Verify payment</h3><input id="pv" placeholder="Payment ID"><small>Only after the money is really in the company bank account.</small><br><button onclick="post('admin/verify',{payment_id:v('pv')})">Mark verified</button></div>
@@ -106,6 +119,7 @@ async function loadUsers(){const q=$('uq')?encodeURIComponent($('uq').value):'';
 async function post(p,b){try{const r=await call('POST',p,b);const o=$('out');if(o)o.textContent=JSON.stringify(r,null,1);toast('Done')}catch(e){const o=$('out');if(o)o.textContent='Error: '+e.message;toast(e.message)}}
 async function act(p,b){await post(p,b);go(TAB)}
 async function saveSet(){if(v('da'))await post('admin/setting',{key:'deposit_address',value:v('da')});if(v('dn'))await post('admin/setting',{key:'deposit_network',value:v('dn')})}
+async function mkInv(){try{const r=await call('POST','admin/client-invoice',{client_id:$('ic').value,amount:Number($('ia').value)});$('out').textContent=r.invoice_url;toast('Link created')}catch(e){toast(e.message)}}
 async function runBots(){try{const r=await call('POST','admin/run-bots',{});toast('Bots submitted '+r.decisions+' decisions');go('overview')}catch(e){toast(e.message)}}
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
 if(TOKEN)start();
