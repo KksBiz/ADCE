@@ -38,7 +38,7 @@ const dayStart = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); return
 async function openTasksFor(uid, left) {
   const { data: done } = await sb.from('decisions').select('task_id').eq('user_id', uid);
   const ids = (done || []).map(d => d.task_id);
-  let q = sb.from('decision_tasks').select('id,question,options,value_per_decision,closes_at,category').or('closes_at.is.null,closes_at.gt.' + new Date().toISOString()).order('created_at', { ascending: false }).limit(400);
+  let q = sb.from('decision_tasks').select('id,question,options,value_per_decision,closes_at,category').or('closes_at.is.null,closes_at.gt.' + new Date().toISOString()).order('opens_at', { ascending: false }).limit(400);
   if (ids.length) q = q.not('id', 'in', '(' + ids.join(',') + ')');
   const { data } = await q; const by = {}; (data || []).forEach(t => { (by[t.category || 'General'] = by[t.category || 'General'] || []).push(t); });
   const keys = Object.keys(by), mixed = [];
