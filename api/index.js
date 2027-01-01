@@ -75,6 +75,15 @@ async function computeDay(uid) {
   out.total = r6(out.per.reduce((a, x) => a + x.amount, 0));
   return out;
 }
+// name / public id / level of the members that generated team income for `owner`
+async function sourceInfo(owner, refIds) {
+  const ids = [...new Set((refIds || []).filter(Boolean))], out = {};
+  if (!ids.length) return out;
+  const [{ data: us }, { data: tr }] = await Promise.all([sb.from('users').select('id,name,uid_code').in('id', ids), sb.from('referral_tree').select('descendant,level').eq('ancestor', owner).in('descendant', ids)]);
+  (us || []).forEach(x => { out[x.id] = { name: x.name, uid: x.uid_code }; });
+  (tr || []).forEach(x => { if (out[x.descendant]) out[x.descendant].level = x.level; });
+  return out;
+}
 async function payUplines(uid, reward) {
   const { data: lv } = await sb.from('referral_levels').select('level,pct').eq('enabled', true);
   const { data: anc } = await sb.from('referral_tree').select('ancestor,level').eq('descendant', uid); let sum = 0;
@@ -83,7 +92,7 @@ async function payUplines(uid, reward) {
     const { data: ac } = await sb.from('cycles').select('id').eq('user_id', a.ancestor).eq('status', 'active').limit(1);
     if (!ac || !ac.length) continue;
     const bonus = r6(reward * l.pct / 100); if (bonus <= 0) continue;
-    const { error } = await sb.from('ledger').insert({ user_id: a.ancestor, kind: 'referral_bonus', amount: bonus, note: 'team:' + uid.slice(0, 8) });
+    const { error } = await sb.from('ledger').insert({ user_id: a.ancestor, kind: 'referral_bonus', amount: bonus, ref_id: uid, note: 'team:' + uid.slice(0, 8) });
     if (!error) sum += bonus;
   }
   return sum;
@@ -222,9 +231,9 @@ R['POST register'] = async (req, res, b) => {
   if (e1) return send(res, 400, { error: e1.message });
   const { error: e2 } = await sb.from('users').insert({ id: cu.user.id, email: String(b.email).toLowerCase(), name: b.name, referred_by: parent, phone: ph, country_code: cc });
   if (e2) { await sb.auth.admin.deleteUser(cu.user.id); return send(res, 400, { error: e2.message }); }
-  const { data: pu } = await sb.from('users').select('public_id,ref_code').eq('id', cu.user.id).single();
+  const { data: pu } = await sb.from('users').select('uid_code,ref_code').eq('id', cu.user.id).single();
   audit('user:' + String(b.email).toLowerCase(), 'user.register', { referred: !!parent });
-  return send(res, 200, { ok: true, user_id: pu ? pu.public_id : null, ref_code: pu ? pu.ref_code : null });
+  return send(res, 200, { ok: true, user_id: pu ? pu.uid_code : null, ref_code: pu ? pu.ref_code : null });
 };
 R['POST referrer'] = async (req, res, b) => {
   const code = String(b.code || '').trim().toUpperCase();
@@ -242,13 +251,16 @@ R['GET me'] = async (req, res) => {
   const today = new Date(); today.setUTCHours(0, 0, 0, 0);
   const sAI = settleAndInfo(u.id, false).catch(() => ({ info: null }));
   const [prof, bal, cyc, cnt, lim, botRows] = await Promise.all([
-    sb.from('users').select('public_id,name,email,phone,country_code,ref_code,auto_bot,bot_enabled,created_at,activated_at').eq('id', u.id).single(), balances(u.id),
+    sb.from('users').select('uid_code,referred_by,name,email,phone,country_code,ref_code,auto_bot,bot_enabled,created_at,activated_at').eq('id', u.id).single(), balances(u.id),
     sb.from('cycles').select('*').eq('user_id', u.id).order('created_at', { ascending: false }),
     sb.from('decisions').select('id', { count: 'exact', head: true }).eq('user_id', u.id).gte('submitted_at', today.toISOString()),
     sb.rpc('daily_limit', { p_user: u.id }),
     sb.from('decisions').select('submitted_at').eq('user_id', u.id).eq('by_bot', true).order('submitted_at', { ascending: false }).limit(200)]);
   const br = botRows.data || [], botToday = br.filter(r => new Date(r.submitted_at) >= today).length;
-  return send(res, 200, { user: prof.data, balances: bal, cycles: cyc.data, decisions_today: cnt.count || 0, daily_limit: lim.data || 0, today: (await sAI).info, bot: { owned: !!(prof.data && prof.data.auto_bot), enabled: !!(prof.data && prof.data.bot_enabled), today: botToday, total: br.length, last: br.slice(0, 6).map(r => r.submitted_at) } });
+  let sponsor = null;
+  if (prof.data && prof.data.referred_by) { const { data: sp } = await sb.from('users').select('name,uid_code').eq('id', prof.data.referred_by).maybeSingle(); if (sp) sponsor = { name: sp.name, uid: sp.uid_code }; }
+  if (prof.data) delete prof.data.referred_by;
+  return send(res, 200, { user: prof.data, sponsor, balances: bal, cycles: cyc.data, decisions_today: cnt.count || 0, daily_limit: lim.data || 0, today: (await sAI).info, bot: { owned: !!(prof.data && prof.data.auto_bot), enabled: !!(prof.data && prof.data.bot_enabled), today: botToday, total: br.length, last: br.slice(0, 6).map(r => r.submitted_at) } });
 };
 R['GET tasks'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -355,14 +367,16 @@ R['POST deposit-request'] = async (req, res, b) => {
 R['GET history'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
   const [l, d, w, c, g] = await Promise.all([
-    sb.from('ledger').select('kind,amount,note,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(100),
+    sb.from('ledger').select('kind,amount,note,ref_id,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(100),
     sb.from('deposit_requests').select('amount,status,tx_hash,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50),
     sb.from('withdrawal_requests').select('amount,status,wallet,address,tx_hash,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50),
     sb.from('cycles').select('principal,lock_days,status,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50),
     sb.from('gateway_payments').select('amount,status,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(30)]);
   const gmap = { finished: 'approved', failed: 'rejected', expired: 'rejected', refunded: 'rejected' };
   const gw = (g.data || []).map(x => ({ amount: x.amount, status: gmap[x.status] || 'pending', tx_hash: 'Crypto payment', created_at: x.created_at }));
-  return send(res, 200, { ledger: l.data || [], deposits: (d.data || []).concat(gw).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), withdrawals: w.data || [], packages: c.data || [] });
+  const src = await sourceInfo(u.id, (l.data || []).filter(x => x.kind === 'referral_bonus').map(x => x.ref_id));
+  const ledger = (l.data || []).map(x => { const o = { kind: x.kind, amount: x.amount, note: x.note, created_at: x.created_at }; if (x.kind === 'referral_bonus') o.from = src[x.ref_id] || null; return o; });
+  return send(res, 200, { ledger, deposits: (d.data || []).concat(gw).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), withdrawals: w.data || [], packages: c.data || [] });
 };
 R['GET team'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -371,16 +385,18 @@ R['GET team'] = async (req, res) => {
   const info = {}, act = new Set();
   for (let i = 0; i < ids.length; i += 150) {
     const part = ids.slice(i, i + 150);
-    const [us, cs] = await Promise.all([sb.from('users').select('id,public_id,name,email,phone,country_code,created_at,activated_at').in('id', part), sb.from('cycles').select('user_id').eq('status', 'active').in('user_id', part)]);
+    const [us, cs] = await Promise.all([sb.from('users').select('id,uid_code,name,email,phone,country_code,created_at,activated_at').in('id', part), sb.from('cycles').select('user_id').eq('status', 'active').in('user_id', part)]);
     (us.data || []).forEach(x => { info[x.id] = x; }); (cs.data || []).forEach(x => act.add(x.user_id));
   }
   const levels = {}, direct = [];
   ids.forEach(id => { const x = info[id]; if (!x) return; const L = lvOf[id], o = levels[L] || (levels[L] = { members: 0, active: 0, list: [] });
     o.members++; if (act.has(id)) o.active++;
-    o.list.push({ name: x.name, uid: x.public_id, registered: x.created_at, activated: x.activated_at });
-    if (L === 1) direct.push({ name: x.name, uid: x.public_id, email: x.email, phone: x.phone ? x.country_code + ' ' + x.phone : '', registered: x.created_at, activated: x.activated_at }); });
-  const { data: bn } = await sb.from('ledger').select('amount').eq('user_id', u.id).eq('kind', 'referral_bonus');
-  return send(res, 200, { levels, direct, total: ids.length, earned: (bn || []).reduce((s, r) => s + Number(r.amount), 0) });
+    o.list.push({ name: x.name, uid: x.uid_code, registered: x.created_at, activated: x.activated_at });
+    if (L === 1) direct.push({ name: x.name, uid: x.uid_code, email: x.email, phone: x.phone ? x.country_code + ' ' + x.phone : '', registered: x.created_at, activated: x.activated_at }); });
+  const { data: bn } = await sb.from('ledger').select('amount,ref_id,created_at').eq('user_id', u.id).eq('kind', 'referral_bonus').order('created_at', { ascending: false }).limit(300);
+  const income = (bn || []).map(r => { const x = info[r.ref_id]; return { name: x ? x.name : 'Team member', uid: x ? x.uid_code : null, level: lvOf[r.ref_id] || null, amount: Number(r.amount), at: r.created_at }; });
+  const { data: all } = await sb.from('ledger').select('amount').eq('user_id', u.id).eq('kind', 'referral_bonus').limit(50000);
+  return send(res, 200, { levels, direct, income, total: ids.length, earned: (all || []).reduce((s, r) => s + Number(r.amount), 0) });
 };
 
 // ── ADMIN ROUTES (header: x-admin-key) ─────────────────────────────────
@@ -495,12 +511,12 @@ R['GET admin/overview'] = async (req, res) => {
 };
 R['GET admin/users'] = async (req, res) => {
   const q = String(req.query.q || '').trim().replace(/[,()%]/g, '');
-  let qq = sb.from('users').select('id,public_id,name,email,phone,country_code,auto_bot,created_at,activated_at').order('created_at', { ascending: false }).limit(100);
-  if (q) qq = qq.or('email.ilike.%' + q + '%,name.ilike.%' + q + '%,phone.ilike.%' + q + '%');
+  let qq = sb.from('users').select('id,uid_code,name,email,phone,country_code,auto_bot,created_at,activated_at').order('created_at', { ascending: false }).limit(100);
+  if (q) qq = qq.or('email.ilike.%' + q + '%,name.ilike.%' + q + '%,phone.ilike.%' + q + '%,uid_code.ilike.%' + q + '%');
   const { data } = await qq; const ids = (data || []).map(u => u.id);
   const { data: bal } = ids.length ? await sb.from('balances').select('*').in('user_id', ids) : { data: [] };
   const bm = {}; (bal || []).forEach(b => { bm[b.user_id] = b; });
-  return send(res, 200, { users: (data || []).map(u => ({ uid: 'ADCE-' + String(u.public_id).padStart(6, '0'), name: u.name, email: u.email, mobile: (u.country_code || '') + ' ' + (u.phone || ''), bot: u.auto_bot, registered: u.created_at, activated: u.activated_at, deposit: +(bm[u.id] ? bm[u.id].deposit_balance : 0), earnings: +(bm[u.id] ? bm[u.id].earnings_balance : 0) })) });
+  return send(res, 200, { users: (data || []).map(u => ({ uid: u.uid_code, name: u.name, email: u.email, mobile: (u.country_code || '') + ' ' + (u.phone || ''), bot: u.auto_bot, registered: u.created_at, activated: u.activated_at, deposit: +(bm[u.id] ? bm[u.id].deposit_balance : 0), earnings: +(bm[u.id] ? bm[u.id].earnings_balance : 0) })) });
 };
 R['GET admin/audit'] = async (req, res) => { const { data } = await sb.from('audit_log').select('*').order('at', { ascending: false }).limit(200); return send(res, 200, { audit: data || [] }); };
 R['GET admin/history'] = async (req, res) => {

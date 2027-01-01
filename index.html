@@ -1156,6 +1156,8 @@ textarea.auth-in{min-height:90px;resize:vertical}
           <div>
             <div class="profile-name" id="profile-name">Rahul Kumar</div>
             
+            <div class="profile-id" style="margin-top:2px;">User ID: <span id="profile-uid" style="font-family:var(--mono);letter-spacing:.5px">—</span></div>
+            <div class="profile-id" style="margin-top:2px;">Referred by: <span id="profile-sponsor">—</span></div>
             <div class="profile-id" style="margin-top:2px;">Joined: <span id="profile-joined">Jan 2025</span></div>
             <div class="profile-chip">ACTIVE MEMBER</div>
           </div>
@@ -2681,7 +2683,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     return j;
   }
   window.adceApi = api;
-  const uidOf = n => 'ADCE-' + String(n || 0).padStart(6, '0');
+  const uidOf = n => (n ? String(n) : '—');
   let me = null, liveTasks = [], cfg = null;
 
   // ── UI text cleanup (test banner / notes) ──
@@ -2731,7 +2733,8 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     historyData.length = 0;
     const K = { decision_reward: ['Decision reward', 'var(--green)', '✅', 'decision'], referral_bonus: ['Team bonus', 'var(--amber)', '👥', 'team'], deposit: ['Deposit credited', 'var(--blue)', '💰', 'topup'], earnings_withdrawal: ['Withdrawal (earnings)', 'var(--red)', '💸', 'withdraw'], deposit_withdrawal: ['Withdrawal (deposit)', 'var(--red)', '💸', 'withdraw'] };
     hist.ledger.forEach(r => { const k = K[r.kind] || [r.kind, 'var(--muted)', '📝', 'decision']; const a = Number(r.amount);
-      historyData.push({ title: k[0], sub: new Date(r.created_at).toLocaleString('en-GB'), amt: (a >= 0 ? '+$' : '-$') + Math.abs(a).toFixed(2), color: k[1], icon: k[2], cat: k[3] }); });
+      const who = r.kind === 'referral_bonus' && r.from ? ' · ' + r.from.name + ' (' + r.from.uid + (r.from.level ? ', L' + r.from.level : '') + ')' : '';
+      historyData.push({ title: k[0] + who, sub: new Date(r.created_at).toLocaleString('en-GB'), amt: (a >= 0 ? '+$' : '-$') + Math.abs(a).toFixed(2), color: k[1], icon: k[2], cat: k[3] }); });
     hist.deposits.filter(d => d.status !== 'approved').forEach(d => historyData.unshift({ title: 'Deposit ' + d.status, sub: new Date(d.created_at).toLocaleString('en-GB'), amt: '$' + Number(d.amount).toFixed(2), color: 'var(--blue)', icon: '⏳', cat: 'topup' }));
     hist.withdrawals.filter(w => w.status === 'pending').forEach(w => historyData.unshift({ title: 'Withdrawal pending', sub: new Date(w.created_at).toLocaleString('en-GB'), amt: '-$' + Number(w.amount).toFixed(2), color: 'var(--red)', icon: '⏳', cat: 'withdraw' }));
     // team
@@ -2745,8 +2748,9 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     currentQ = 0; state.currentPage = 'home';
     const u = me.user, ini = ((u.name || 'U').split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'U').toUpperCase();
     setTxt('user-avatar', ini); document.querySelector('.profile-avatar').textContent = ini;
-    setTxt('profile-name', u.name); setTxt('profile-uid', uidOf(u.public_id)); setTxt('ref-code', u.ref_code);
+    setTxt('profile-name', u.name); setTxt('profile-uid', uidOf(u.uid_code)); setTxt('ref-code', u.ref_code);
     setTxt('profile-joined', u.created_at ? new Date(u.created_at).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '—');
+    setTxt('profile-sponsor', me.sponsor ? me.sponsor.name + ' (' + me.sponsor.uid + ')' : 'None (joined directly)');
     ensureExtra(); resetBotUI(); refreshAll(); switchPage('home'); applyI18n();
   };
   // Referral link uses the real code
@@ -2980,7 +2984,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
 
   // ── Team: My Referrals + clickable levels ──
   function memberRows(list, contact) {
-    return list.length ? list.map(m => '<div style="padding:10px 0;border-top:.5px solid var(--border);font-size:12.5px;line-height:1.7"><div style="font-weight:700;font-size:13.5px">' + esc(m.name) + ' <span style="color:var(--muted);font-weight:500">· ID ' + esc('ADCE-' + String(m.uid).padStart(6, '0')) + '</span></div>'
+    return list.length ? list.map(m => '<div style="padding:10px 0;border-top:.5px solid var(--border);font-size:12.5px;line-height:1.7"><div style="font-weight:700;font-size:13.5px">' + esc(m.name) + ' <span style="color:var(--muted);font-weight:500">· ID ' + esc(m.uid || '—') + '</span></div>'
       + (contact ? '<div>✉️ ' + esc(m.email || '—') + '</div><div>📱 ' + esc(m.phone || '—') + '</div>' : '')
       + '<div style="color:var(--muted)">Registered: ' + dt(m.registered) + '</div><div style="color:var(--muted)">Activated: ' + (m.activated ? dt(m.activated) : 'Not activated') + '</div></div>').join('') : empty('No members yet');
   }
@@ -2996,6 +3000,11 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       return '<div class="team-item" style="cursor:pointer" onclick="showLevel(' + t.l + ')"><div class="team-lv-badge" style="background:' + t.c + '22;color:' + t.c + '">L' + t.l + '</div><div class="team-info"><div class="team-name">Level ' + t.l + ' <span style="font-size:10px;color:var(--muted);font-weight:400;">' + t.pct + '% of earnings</span></div><div class="team-count">' + o.members + ' member' + (o.members !== 1 ? 's' : '') + ' · ' + o.active + ' active</div></div><div style="color:var(--muted);font-size:18px">›</div></div>'; }).join('')
       + '<div style="display:flex;justify-content:space-between;padding:11px 0 0;border-top:.5px solid var(--border);margin-top:4px;"><span style="font-size:12px;font-weight:600;color:var(--muted);">Total Team Income (all time)</span><span style="font-size:14px;font-weight:700;font-family:var(--mono);color:var(--green);">$' + Number(T.earned || 0).toFixed(2) + '</span></div>';
     const cb = [...document.querySelectorAll('#pg-team button')].find(b => /Copy Referral Link/.test(b.textContent)); if (cb) cb.onclick = window.copyRef;
+    // Team income history: who generated each bonus (name, user ID, level) and when
+    let ti = $id('tm-income'); if (!ti) { ti = document.createElement('div'); ti.id = 'tm-income'; ti.className = 'card'; host.appendChild(ti); }
+    const inc = (T.income || []).slice(0, 100);
+    ti.innerHTML = '<div class="sec-title" style="margin-bottom:8px">Team Income History</div>' + (inc.length ? inc.map(r =>
+      '<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:.5px solid var(--border);font-size:12.5px;line-height:1.6"><div><div style="font-weight:700;font-size:13.5px">' + esc(r.name) + '</div><div style="color:var(--muted)">' + esc(r.uid || '—') + (r.level ? ' · Level ' + r.level : '') + '</div><div style="color:var(--muted)">' + new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + '</div></div><div style="font-family:var(--mono);font-weight:700;color:var(--green);white-space:nowrap">+$' + Number(r.amount).toFixed(2) + '</div></div>').join('') : empty('No team income yet. It appears when your team members earn.'));
   };
   window.copyRef = async function () {
     const code = (me && me.user && me.user.ref_code) || ''; const link = 'https://t.me/ADCE_DecisionBot?start=' + code;
