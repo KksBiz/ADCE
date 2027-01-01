@@ -3267,6 +3267,41 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   const _rb4 = renderBot; renderBot = function () { _rb4(); drawBotLog(); if (todayI) setToday(todayI); };
   const _uai4 = window.updateAmtInfo; window.updateAmtInfo = function (a) { _uai4(a); const e = $id('sel-est-daily'); if (e) e.textContent = 'Up to ' + money(a * 0.005) + '/day · with Bot up to ' + money(a * 0.01) + '/day (varies with accuracy)'; };
 
+  // ═══ v5: live Total Balance + Progress to 2× Cap (from real wallet + all active packages) ═══
+  function walletNums() {
+    const ac = activeCycles(), b = (me && me.balances) || {};
+    const principal = ac.reduce((a, c) => a + Number(c.principal || 0), 0);
+    const cap = ac.reduce((a, c) => a + Number(c.cap || Number(c.principal || 0) * 2), 0);
+    const earned = ac.reduce((a, c) => a + Number(c.earned || 0), 0);
+    const dep = Number(b.deposit_balance || 0), earn = Number(b.earnings_balance || 0);
+    return { n: ac.length, principal, cap, earned, dep, earn, total: dep + earn, free: Math.max(0, dep - principal) };
+  }
+  function renderWallet() {
+    if (!me) return;
+    const w = walletNums();
+    setTxt('hm-balance', w.total.toFixed(2));
+    let sp = $id('hm-split');
+    if (!sp) { const a = document.querySelector('#pg-home .wh-amount'); if (a) { sp = document.createElement('div'); sp.id = 'hm-split'; sp.style.cssText = 'font-size:11px;color:var(--muted);margin-top:4px;font-family:var(--mono)'; a.after(sp); } }
+    if (sp) { const t = todayI && Number(todayI.estimate) > Number(todayI.credited || 0) ? ' · Today est. +' + money(Number(todayI.estimate) - Number(todayI.credited || 0)) : ''; sp.textContent = 'Deposit ' + money(w.dep) + ' · Earnings ' + money(w.earn) + t; }
+    setTxt('hm-cycle', w.n ? w.n + (w.n > 1 ? ' PACKAGES' : ' PACKAGE') + ' ACTIVE' : 'NO ACTIVE PACKAGE');
+    const pct = w.cap > 0 ? Math.min(100, w.earned / w.cap * 100) : 0;
+    setTxt('cap-pct', (pct === 0 || pct >= 10 ? Math.round(pct) : pct.toFixed(1)) + '%');
+    const cf = $id('cap-fill'); if (cf) cf.style.width = pct + '%';
+    setTxt('hm-inv', money(w.principal)); setTxt('hm-cap', money(w.cap));
+  }
+  window.renderWallet = renderWallet; window.walletNums = walletNums;
+  const _uhd5 = window.updateHomeDashboard; window.updateHomeDashboard = function () { try { _uhd5(); } catch (e) {} try { renderWallet(); } catch (e) {} };
+  const _rl5 = refreshLive; refreshLive = async function () { await _rl5(); try { renderWallet(); } catch (e) {} };
+  const _st5 = setToday; setToday = function (t) { _st5(t); try { renderWallet(); } catch (e) {} };
+  // Keep the home wallet live: quietly re-check every 20s, and fully refresh only when balances/packages changed
+  let _wsig = '';
+  const _sig = m => JSON.stringify([m && m.balances, (m && m.cycles || []).map(c => [c.id, c.status, c.earned, c.principal])]);
+  window.pollWallet = async function () {
+    if (document.hidden || !tok() || !me) return;
+    try { const m = await api('GET', 'me'); const sg = _sig(m); if (!_wsig) _wsig = _sig(me); if (sg !== _wsig) { _wsig = sg; await refreshLive(); refreshAll(); } } catch (e) {}
+  };
+  setInterval(() => { const h = $id('pg-home'); if (h && h.classList.contains('active')) window.pollWallet(); }, 20000);
+
   // ── Boot: restore session ──
   if (tok()) { $id('auth-screen').style.display = 'none'; currentUser = 'live'; window.loadUser(); }
   else { $id('auth-screen').style.display = 'flex'; }
