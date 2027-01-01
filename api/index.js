@@ -316,7 +316,7 @@ R['GET cron/daily'] = async (req, res) => {
 R['GET config'] = async (req, res) => {
   const { data } = await sb.from('app_settings').select('key,value').in('key', ['deposit_address', 'deposit_network']);
   const o = {}; (data || []).forEach(r => { o[r.key] = r.value; });
-  return send(res, 200, { deposit_address: o.deposit_address || '', deposit_network: o.deposit_network || 'USDT (TRC20)' });
+  return send(res, 200, { deposit_address: o.deposit_address || '', deposit_network: o.deposit_network || 'USDT (TRC20)', gateway: !!process.env.NOWPAYMENTS_API_KEY });
 };
 R['POST deposit-request'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -329,12 +329,15 @@ R['POST deposit-request'] = async (req, res, b) => {
 };
 R['GET history'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
-  const [l, d, w, c] = await Promise.all([
+  const [l, d, w, c, g] = await Promise.all([
     sb.from('ledger').select('kind,amount,note,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(100),
     sb.from('deposit_requests').select('amount,status,tx_hash,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50),
     sb.from('withdrawal_requests').select('amount,status,wallet,address,tx_hash,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50),
-    sb.from('cycles').select('principal,lock_days,status,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50)]);
-  return send(res, 200, { ledger: l.data || [], deposits: d.data || [], withdrawals: w.data || [], packages: c.data || [] });
+    sb.from('cycles').select('principal,lock_days,status,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50),
+    sb.from('gateway_payments').select('amount,status,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(30)]);
+  const gmap = { finished: 'approved', failed: 'rejected', expired: 'rejected', refunded: 'rejected' };
+  const gw = (g.data || []).map(x => ({ amount: x.amount, status: gmap[x.status] || 'pending', tx_hash: 'Crypto payment', created_at: x.created_at }));
+  return send(res, 200, { ledger: l.data || [], deposits: (d.data || []).concat(gw).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), withdrawals: w.data || [], packages: c.data || [] });
 };
 R['GET team'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -477,11 +480,64 @@ R['GET admin/users'] = async (req, res) => {
 R['GET admin/audit'] = async (req, res) => { const { data } = await sb.from('audit_log').select('*').order('at', { ascending: false }).limit(200); return send(res, 200, { audit: data || [] }); };
 R['GET admin/history'] = async (req, res) => {
   const [d, w] = await Promise.all([sb.from('deposit_requests').select('*').neq('status', 'pending').order('created_at', { ascending: false }).limit(50), sb.from('withdrawal_requests').select('*').neq('status', 'pending').order('created_at', { ascending: false }).limit(50)]);
-  return send(res, 200, { deposits: d.data || [], withdrawals: w.data || [] });
+  const { data: gp } = await sb.from('gateway_payments').select('id,user_id,amount,status,credited,created_at').order('created_at', { ascending: false }).limit(50);
+  return send(res, 200, { deposits: d.data || [], withdrawals: w.data || [], gateway: gp || [] });
 };
 R['POST admin/run-bots'] = async (req, res) => { const r = await settleAll(); audit(actorOf(req), 'bots.run', r); return send(res, 200, Object.assign({ ok: true, decisions: r.bot_decisions }, r)); };
 
 // ---------- Lock an existing package ----------
+// ---------- NOWPayments deposits ----------
+const sortDeep = o => Array.isArray(o) ? o.map(sortDeep) : (o && typeof o === 'object') ? Object.keys(o).sort().reduce((a, k) => { a[k] = sortDeep(o[k]); return a; }, {}) : o;
+const NP_BASE = () => process.env.NOWPAYMENTS_API_URL || 'https://api.nowpayments.io/v1';
+R['POST deposit/create'] = async (req, res, b) => {
+  const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
+  if (!process.env.NOWPAYMENTS_API_KEY) return send(res, 503, { error: 'Online payment is not enabled yet' });
+  const amount = Number(b.amount); if (!(amount >= 5 && amount <= 5000)) return send(res, 400, { error: 'Amount must be between $5 and $5000' });
+  const since = new Date(Date.now() - 3600e3).toISOString();
+  const { count } = await sb.from('gateway_payments').select('id', { count: 'exact', head: true }).eq('user_id', u.id).gte('created_at', since);
+  if (count >= 10) return send(res, 429, { error: 'Too many payment attempts. Try again later.' });
+  const { data: row, error } = await sb.from('gateway_payments').insert({ user_id: u.id, amount }).select('id').single();
+  if (error) return send(res, 400, { error: error.message });
+  const base = process.env.PUBLIC_URL || ('https://' + req.headers.host);
+  let inv;
+  try {
+    const r = await fetch(NP_BASE() + '/invoice', { method: 'POST', headers: { 'x-api-key': process.env.NOWPAYMENTS_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ price_amount: amount, price_currency: 'usd', order_id: row.id, order_description: 'ADCE deposit', ipn_callback_url: base + '/api/gateway/nowpayments', success_url: base + '/?paid=1', cancel_url: base + '/' }) });
+    inv = await r.json(); if (!r.ok || !inv.invoice_url) throw new Error('gateway');
+  } catch (e) { await sb.from('gateway_payments').update({ status: 'failed' }).eq('id', row.id); return send(res, 502, { error: 'Could not start the payment. Please try again.' }); }
+  await sb.from('gateway_payments').update({ np_invoice_id: String(inv.id || ''), invoice_url: inv.invoice_url }).eq('id', row.id);
+  audit('user:' + u.email, 'deposit.gateway_start', { amount, order: row.id });
+  return send(res, 200, { ok: true, order_id: row.id, invoice_url: inv.invoice_url });
+};
+R['GET deposit/status'] = async (req, res) => {
+  const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
+  const { data } = await sb.from('gateway_payments').select('status,credited,amount').eq('id', String(req.query.id || '')).eq('user_id', u.id).maybeSingle();
+  if (!data) return send(res, 404, { error: 'not found' });
+  return send(res, 200, data);
+};
+R['POST gateway/nowpayments'] = async (req, res, b) => {
+  const secret = process.env.NOWPAYMENTS_IPN_SECRET;
+  if (!secret) return send(res, 503, { error: 'not configured' });
+  const given = String(req.headers['x-nowpayments-sig'] || '');
+  const calc = crypto.createHmac('sha512', secret).update(JSON.stringify(sortDeep(b))).digest('hex');
+  if (!given || !safeEq(given.toLowerCase(), calc)) { audit('gateway', 'ipn.bad_signature', null); return send(res, 403, { error: 'bad signature' }); }
+  const { data: row } = await sb.from('gateway_payments').select('*').eq('id', String(b.order_id || '')).maybeSingle();
+  if (!row) return send(res, 200, { ok: true, ignored: true });
+  const status = String(b.payment_status || '');
+  await sb.from('gateway_payments').update({ status, np_payment_id: b.payment_id ? String(b.payment_id) : row.np_payment_id, updated_at: new Date().toISOString() }).eq('id', row.id);
+  if (status === 'finished' && !row.credited) {
+    const paidOk = Number(b.actually_paid) >= Number(b.pay_amount) * 0.995;          // underpayments are not credited automatically
+    if (!paidOk) { audit('gateway', 'ipn.underpaid', { order: row.id, paid: b.actually_paid, due: b.pay_amount }); return send(res, 200, { ok: true, underpaid: true }); }
+    const { data: claimed } = await sb.from('gateway_payments').update({ credited: true }).eq('id', row.id).eq('credited', false).select('id');   // claim once, so a repeated callback cannot credit twice
+    if (claimed && claimed.length) {
+      const { error } = await sb.from('ledger').insert({ user_id: row.user_id, kind: 'deposit', amount: row.amount, note: 'np:' + row.id });
+      if (error) { await sb.from('gateway_payments').update({ credited: false }).eq('id', row.id); return send(res, 500, { error: 'credit failed' }); }
+      audit('gateway', 'deposit.credited', { order: row.id, amount: row.amount, user: String(row.user_id).slice(0, 8) });
+    }
+  }
+  return send(res, 200, { ok: true });
+};
+
 R['POST lock'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
   const days = Number(b.days); if (![7, 15, 30, 60].includes(days)) return send(res, 400, { error: 'Lock must be 7, 15, 30 or 60 days' });

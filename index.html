@@ -2787,7 +2787,33 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   window.renderPastDecisions = function () { const el = $id('past-decisions'); el.innerHTML = completedTasks.length ? completedTasks.slice(-5).reverse().map(t => '<div class="hist-item"><div style="flex:1;font-size:12px">' + esc(t.q) + '</div><div style="font-size:11px;color:var(--muted)">Pending score</div></div>').join('') : '<div style="font-size:12px;color:var(--muted);text-align:center;padding:10px 0;">No decisions yet today</div>'; };
 
   // ── Top-up: deposit request + start cycle from deposit balance ──
+  // ── Deposit: online payment (NOWPayments) when enabled, otherwise manual hash ──
   function depositModal() {
+    if ($id('dep-modal')) return;
+    if (!cfg) { api('GET', 'config').then(c => { cfg = c; depositModal(); }).catch(() => { cfg = { deposit_address: '', deposit_network: '', gateway: false }; depositModal(); }); return; }
+    if (!cfg.gateway) return depositModalManual();
+    const m = document.createElement('div'); m.id = 'dep-modal'; m.style.cssText = 'position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
+    m.innerHTML = '<div class="auth-card"><div style="font-size:18px;font-weight:700;margin-bottom:8px">Deposit funds</div><div style="font-size:12px;color:var(--muted);line-height:1.7;margin-bottom:10px">Pay in crypto through our secure payment page. Your balance is credited <b>automatically</b> as soon as the payment is confirmed. No hash or approval needed.</div><input class="auth-in" id="dep-amt" type="number" placeholder="Amount (USD, $5 to $5000)" value="' + (state.selectedAmt || 25) + '"><div id="dep-err" style="color:var(--red);font-size:12px;min-height:16px"></div><button class="big-btn" id="dep-go" style="margin-bottom:8px">Pay with crypto →</button><button class="big-btn" id="dep-x" style="background:var(--card2);box-shadow:none;color:var(--text)">Cancel</button></div>';
+    document.body.appendChild(m); $id('dep-x').onclick = () => m.remove();
+    $id('dep-go').onclick = async () => {
+      const amt = Number($id('dep-amt').value); $id('dep-err').textContent = '';
+      if (!(amt >= 5 && amt <= 5000)) return $id('dep-err').textContent = 'Amount must be between $5 and $5000';
+      const b = $id('dep-go'); b.disabled = true; b.textContent = 'Opening payment page…';
+      try {
+        const r = await api('POST', 'deposit/create', { amount: amt });
+        m.innerHTML = '<div class="auth-card"><div style="text-align:center;font-size:36px">⏳</div><div style="text-align:center;font-size:17px;font-weight:700;margin:6px 0">Waiting for your payment</div><div style="font-size:12px;color:var(--muted);line-height:1.7;text-align:center">Complete the payment on the page that opened. If it did not open, tap the button below. This screen updates by itself.</div><div id="dep-st" style="text-align:center;font-family:var(--mono);margin:12px 0;color:var(--cyan)">waiting</div><a href="' + esc(r.invoice_url) + '" target="_blank" rel="noopener" class="big-btn" style="display:block;text-align:center;text-decoration:none;margin-bottom:8px">Open payment page</a><button class="big-btn" id="dep-x2" style="background:var(--card2);box-shadow:none;color:var(--text)">Close (payment continues in background)</button></div>';
+        window.open(r.invoice_url, '_blank', 'noopener'); let stop = false; $id('dep-x2').onclick = () => { stop = true; m.remove(); };
+        const poll = async () => { if (stop || !$id('dep-st')) return;
+          try { const st = await api('GET', 'deposit/status?id=' + r.order_id); setTxt('dep-st', st.status);
+            if (st.status === 'finished' && st.credited) { stop = true; m.remove(); showToast('✅ Deposit of $' + Number(st.amount).toFixed(2) + ' credited'); await refreshLive(); refreshAll(); return; }
+            if (['failed', 'expired', 'refunded'].includes(st.status)) { stop = true; setTxt('dep-st', st.status + '. Please try again.'); return; } } catch (e) {}
+          setTimeout(poll, 8000); };
+        setTimeout(poll, 6000);
+      } catch (e) { b.disabled = false; b.textContent = 'Pay with crypto →'; $id('dep-err').textContent = e.message; }
+    };
+  }
+
+  function depositModalManual() {
     if ($id('dep-modal')) return;
     const m = document.createElement('div'); m.id = 'dep-modal';
     m.style.cssText = 'position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
