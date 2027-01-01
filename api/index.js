@@ -15,6 +15,7 @@ async function balances(uid) {
   return data || { deposit_balance: 0, earnings_balance: 0 };
 }
 const crypto = require('crypto');
+const bank = require('./bank.js');
 const b64u = b => Buffer.from(b).toString('base64url');
 const sig = d => crypto.createHmac('sha256', process.env.ADMIN_KEY || 'unset').update(d).digest('base64url');
 const signToken = o => { const d = b64u(JSON.stringify(o)); return d + '.' + sig(d); };
@@ -52,9 +53,36 @@ async function runBot(uid) {
   }
   return n;
 }
-async function runBotAll() { const { data } = await sb.from('users').select('id').eq('auto_bot', true).eq('bot_enabled', true).limit(500); let n = 0; for (const u of data || []) n += await runBot(u.id).catch(() => 0); return n; }
+async function runBotAll() { await ensureDailyTasks().catch(() => 0); const { data } = await sb.from('users').select('id').eq('auto_bot', true).eq('bot_enabled', true).limit(500); let n = 0; for (const u of data || []) n += await runBot(u.id).catch(() => 0); return n; }
 const hashPw = pw => { const salt = crypto.randomBytes(16).toString('hex'); return salt + ':' + crypto.scryptSync(pw, salt, 32).toString('hex'); };
 const checkPw = (pw, h) => { const [salt, hx] = String(h).split(':'); return !!salt && safeEq(crypto.scryptSync(String(pw), salt, 32).toString('hex'), hx); };
+
+// ---------- Automatic daily tasks ----------
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+async function ensureDailyTasks() {
+  const day = todayUTC();
+  const { count } = await sb.from('decision_tasks').select('id', { count: 'exact', head: true }).eq('auto', true).eq('day', day);
+  if (count > 0) return 0;
+  let { data: cl } = await sb.from('clients').select('id').eq('contract_ref', 'AUTO-DAILY').maybeSingle();
+  if (!cl) { const r = await sb.from('clients').insert({ name: 'ADCE Daily Pool (auto tasks)', contract_ref: 'AUTO-DAILY' }).select('id').single(); cl = r.data; }
+  if (!cl) return 0;
+  const { data: st } = await sb.from('app_settings').select('value').eq('key', 'auto_task_value').maybeSingle();
+  const val = Math.max(0.01, Number(st && st.value) || 0.1);
+  const end = new Date(day + 'T23:59:59Z').toISOString();
+  const rows = bank.generate(day, 8).map(t => ({ client_id: cl.id, question: t.question, options: t.options, value_per_decision: val, closes_at: end, category: t.category, auto: true, day, qkey: t.qkey }));
+  const { error } = await sb.from('decision_tasks').upsert(rows, { onConflict: 'day,qkey', ignoreDuplicates: true });
+  if (!error) audit('system', 'tasks.auto_generate', { day, count: rows.length });
+  return error ? 0 : rows.length;
+}
+// OTP + email
+const otpHash = (email, code) => crypto.createHmac('sha256', (process.env.ADMIN_KEY || 'unset') + ':otp').update(email + ':' + code).digest('hex');
+async function sendMail(to, subject, html, text) {
+  if (!process.env.RESEND_API_KEY) { const e = new Error('Email service is not configured yet'); e.code = 503; throw e; }
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: process.env.MAIL_FROM || 'ADCE <onboarding@resend.dev>', to: [to], subject, html, text }) });
+  if (!r.ok) { const e = new Error('Could not send email'); e.code = 502; throw e; }
+}
+const escH = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const R = {};
 
 R['GET health'] = async (req, res) => {
@@ -107,24 +135,21 @@ R['GET me'] = async (req, res) => {
 };
 R['GET tasks'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
-  const { data: done } = await sb.from('decisions').select('task_id').eq('user_id', u.id);
+  await ensureDailyTasks().catch(() => 0);
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  const [{ data: done }, lim, { count }] = await Promise.all([sb.from('decisions').select('task_id').eq('user_id', u.id), sb.rpc('daily_limit', { p_user: u.id }),
+    sb.from('decisions').select('id', { count: 'exact', head: true }).eq('user_id', u.id).gte('submitted_at', today.toISOString())]);
+  const left = Math.max(0, (lim.data || 0) - (count || 0));
+  if (!left) return send(res, 200, { tasks: [] });
   const ids = (done || []).map(d => d.task_id);
-  let q = sb.from('decision_tasks').select('id,question,options,value_per_decision,closes_at')
-    .or('closes_at.is.null,closes_at.gt.' + new Date().toISOString());
+  let q = sb.from('decision_tasks').select('id,question,options,value_per_decision,closes_at,category').or('closes_at.is.null,closes_at.gt.' + new Date().toISOString()).order('created_at', { ascending: false }).limit(400);
   if (ids.length) q = q.not('id', 'in', '(' + ids.join(',') + ')');
-  const { data } = await q; return send(res, 200, { tasks: data || [] });
-};
-R['POST decide'] = async (req, res, b) => {
-  const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
-  const conf = Number(b.confidence), ans = Number(b.answer);
-  if (!b.task_id || !Number.isInteger(ans) || !(conf >= 0 && conf <= 100)) return send(res, 400, { error: 'task_id, answer and confidence (0-100) are required' });
-  const { data: act } = await sb.from('cycles').select('id').eq('user_id', u.id).eq('status', 'active').limit(1);
-  if (!act || !act.length) return send(res, 400, { error: 'Start a cycle first' });
-  const { data: t } = await sb.from('decision_tasks').select('closes_at').eq('id', b.task_id).maybeSingle();
-  if (!t || (t.closes_at && new Date(t.closes_at) <= new Date())) return send(res, 400, { error: 'This task is closed' });
-  const { error } = await sb.from('decisions').insert({ task_id: b.task_id, user_id: u.id, answer: ans, confidence: conf });
-  if (error) return send(res, 400, { error: error.message });
-  return send(res, 200, { ok: true, note: 'Rewards are paid after the task is closed and scored' });
+  const { data } = await q;
+  // mix categories: round-robin so every package size sees a variety
+  const by = {}; (data || []).forEach(t => { (by[t.category || 'General'] = by[t.category || 'General'] || []).push(t); });
+  const keys = Object.keys(by), mixed = [];
+  for (let i = 0; mixed.length < left; i++) { let any = false; for (const k of keys) { if (by[k][i]) { any = true; if (mixed.length < left) mixed.push(by[k][i]); } } if (!any) break; }
+  return send(res, 200, { tasks: mixed });
 };
 R['POST cycle'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -348,6 +373,76 @@ R['GET admin/history'] = async (req, res) => {
   return send(res, 200, { deposits: d.data || [], withdrawals: w.data || [] });
 };
 R['POST admin/run-bots'] = async (req, res) => { const n = await runBotAll(); audit(actorOf(req), 'bots.run', { decisions: n }); return send(res, 200, { ok: true, decisions: n }); };
+
+// ---------- Lock an existing package ----------
+R['POST lock'] = async (req, res, b) => {
+  const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
+  const days = Number(b.days); if (![7, 15, 30, 60].includes(days)) return send(res, 400, { error: 'Lock must be 7, 15, 30 or 60 days' });
+  const { data: c } = await sb.from('cycles').select('*').eq('id', b.cycle_id).eq('user_id', u.id).maybeSingle();
+  if (!c || c.status !== 'active') return send(res, 404, { error: 'Active package not found' });
+  if (c.lock_until && new Date(c.lock_until) > new Date()) return send(res, 400, { error: 'This package is already locked until ' + new Date(c.lock_until).toLocaleDateString('en-GB') });
+  const bonus = (await sb.rpc('lock_bonus', { d: days })).data || 0;
+  const { error } = await sb.from('cycles').update({ lock_days: days, lock_bonus_pct: bonus, lock_until: new Date(Date.now() + days * 864e5).toISOString() }).eq('id', c.id);
+  if (error) return send(res, 400, { error: error.message });
+  audit('user:' + u.email, 'package.lock', { cycle: c.id, days, bonus });
+  return send(res, 200, { ok: true, bonus_pct: bonus });
+};
+
+// ---------- Forgot password (email OTP) ----------
+R['POST auth/forgot'] = async (req, res, b) => {
+  const email = String(b.email || '').trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return send(res, 400, { error: 'Enter a valid email' });
+  if (!process.env.RESEND_API_KEY) return send(res, 503, { error: 'Email service is not configured yet. Please contact support.' });
+  const { data: usr } = await sb.from('users').select('id,name').eq('email', email).maybeSingle();
+  const since = new Date(Date.now() - 15 * 60e3).toISOString();
+  const { count } = await sb.from('password_otps').select('id', { count: 'exact', head: true }).eq('email', email).gte('created_at', since);
+  if (count >= 3) return send(res, 429, { error: 'Too many requests. Please try again in 15 minutes.' });
+  const generic = { ok: true, note: 'If this email is registered, a 6-digit code has been sent. It is valid for 10 minutes.' };
+  if (!usr) { await sb.from('password_otps').insert({ email, code_hash: 'none', expires_at: new Date().toISOString(), used: true }); return send(res, 200, generic); }
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  await sb.from('password_otps').insert({ email, code_hash: otpHash(email, code), expires_at: new Date(Date.now() + 10 * 60e3).toISOString() });
+  try {
+    await sendMail(email, 'ADCE password reset code: ' + code, '<div style="font-family:Arial,sans-serif;max-width:420px"><h2 style="margin:0 0 8px">ADCE password reset</h2><p>Hello ' + escH(usr.name) + ',</p><p>Your verification code is:</p><p style="font-size:30px;letter-spacing:6px;font-weight:700">' + code + '</p><p>It is valid for 10 minutes. If you did not ask for this, ignore this email; your password is unchanged.</p></div>', 'Your ADCE verification code is ' + code + '. It is valid for 10 minutes.');
+  } catch (e) { return send(res, e.code || 502, { error: e.message }); }
+  audit('user:' + email, 'password.otp_sent', null);
+  return send(res, 200, generic);
+};
+R['POST auth/reset'] = async (req, res, b) => {
+  const email = String(b.email || '').trim().toLowerCase(), otp = String(b.otp || '').trim(), pw = String(b.password || '');
+  if (!/^\d{6}$/.test(otp)) return send(res, 400, { error: 'Enter the 6-digit code' });
+  if (pw.length < 6) return send(res, 400, { error: 'Password must be at least 6 characters' });
+  const { data: row } = await sb.from('password_otps').select('*').eq('email', email).eq('used', false).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (!row || new Date(row.expires_at) < new Date()) return send(res, 400, { error: 'Code expired. Request a new one.' });
+  if (row.attempts >= 5) return send(res, 429, { error: 'Too many wrong attempts. Request a new code.' });
+  if (!safeEq(otpHash(email, otp), row.code_hash)) { await sb.from('password_otps').update({ attempts: row.attempts + 1 }).eq('id', row.id); audit('user:' + email, 'password.otp_failed', null); return send(res, 400, { error: 'Wrong code' }); }
+  const { data: usr } = await sb.from('users').select('id,name,ref_code,created_at').eq('email', email).maybeSingle();
+  if (!usr) return send(res, 400, { error: 'Account not found' });
+  const { error } = await sb.auth.admin.updateUserById(usr.id, { password: pw });
+  if (error) return send(res, 400, { error: error.message });
+  await sb.from('password_otps').update({ used: true }).eq('email', email);
+  audit('user:' + email, 'password.reset', null);
+  const when = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' }) + ' IST';
+  let emailed = true;
+  try {
+    await sendMail(email, 'ADCE password changed - your slip', '<div style="font-family:Arial,sans-serif;max-width:440px"><h2 style="margin:0 0 8px">ADCE Password Reset Slip</h2><table cellpadding="6" style="border-collapse:collapse;width:100%"><tr><td>User name</td><td><b>' + escH(usr.name) + '</b></td></tr><tr><td>Email</td><td><b>' + escH(email) + '</b></td></tr><tr><td>Referral code</td><td><b>' + escH(usr.ref_code) + '</b></td></tr><tr><td>Password</td><td><b>Changed successfully</b></td></tr><tr><td>Date</td><td><b>' + escH(when) + '</b></td></tr></table><p style="color:#666;font-size:12px">For your security the password itself is never sent by email. If this was not you, reset it again and contact support.</p></div>',
+      'ADCE Password Reset Slip\nUser name: ' + usr.name + '\nEmail: ' + email + '\nReferral code: ' + usr.ref_code + '\nPassword: changed successfully\nDate: ' + when);
+  } catch (e) { emailed = false; }
+  return send(res, 200, { ok: true, emailed, slip: { name: usr.name, email, ref_code: usr.ref_code, date: when } });
+};
+
+R['POST admin/close-auto'] = async (req, res, b) => {
+  const day = String(b.day || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return send(res, 400, { error: 'day must be YYYY-MM-DD' });
+  if (day >= todayUTC()) return send(res, 400, { error: 'Only finished days can be closed' });
+  const { data: ts } = await sb.from('decision_tasks').select('id').eq('auto', true).eq('day', day);
+  let paid = 0, bonuses = 0, scored = 0, stopped = null;
+  for (const t of ts || []) {
+    let out = null; const fake = { status() { return this; }, json(j) { out = j; return this; } };
+    await R['POST admin/close'](req, fake, { task_id: t.id });
+    if (out) { paid += out.rewards_paid || 0; bonuses += out.referral_bonuses_paid || 0; scored += out.decisions_scored || 0; if (out.stopped) { stopped = out.stopped; break; } }
+  }
+  audit(actorOf(req), 'tasks.close_auto', { day, paid, bonuses, scored });
+  return send(res, 200, { day, tasks: (ts || []).length, decisions_scored: scored, rewards_paid: +paid.toFixed(6), referral_bonuses_paid: +bonuses.toFixed(6), stopped });
+};
 
 module.exports = async (req, res) => {
   try {

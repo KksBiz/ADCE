@@ -1155,7 +1155,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
           <div class="profile-avatar">RK</div>
           <div>
             <div class="profile-name" id="profile-name">Rahul Kumar</div>
-            <div class="profile-id">ID: <span id="profile-uid">ADCE-7420-RK</span></div>
+            
             <div class="profile-id" style="margin-top:2px;">Joined: <span id="profile-joined">Jan 2025</span></div>
             <div class="profile-chip">ACTIVE MEMBER</div>
           </div>
@@ -1181,7 +1181,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
           <div class="menu-item" onclick="switchPage('kyc')">
             <div class="menu-icon" style="background:rgba(59,130,246,0.1);">🪪</div>
             <div class="menu-label">KYC Verification</div>
-            <span class="chip chip-green" style="margin-right:4px;">Verified</span>
+            <span class="chip chip-blue" style="margin-right:4px;">Optional</span>
             <span class="menu-arrow">›</span>
           </div>
           <div class="menu-item" onclick="switchPage('wallet')">
@@ -1492,7 +1492,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
   <input class="auth-in" id="f-pass" type="password" placeholder="Password (min 6)" autocomplete="current-password">
   <div id="auth-err"></div>
   <button class="big-btn" id="auth-btn" onclick="submitAuth()">Login</button>
-  <div style="font-size:10.5px;color:var(--muted);text-align:center;margin-top:12px;line-height:1.6">TEST MODE: your account is saved only in this browser. No real payments or payouts.</div>
+  <div id="forgot-link" style="text-align:center;margin-top:12px;font-size:12.5px"><a href="#" onclick="openForgot();return false" style="color:var(--cyan);text-decoration:none">Forgot password?</a></div>
 </div></div>
 
 <div class="toast" id="toast-msg"></div>
@@ -2753,7 +2753,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     if (!state.invested) { box.innerHTML = card('💰', 'Start a cycle first', 'Decisions unlock once you have an active earning cycle (from $5). Deposit, then start a cycle.', '<button class="big-btn" onclick="switchPage(\'recharge\')">Go to Top Up →</button>'); return; }
     if (state.totalEarned >= state.invested * 2) { box.innerHTML = card('🏁', 'Cycle complete', 'You reached the 2× cap ($' + state.invested * 2 + '). Start a new cycle to continue.', '<button class="big-btn" onclick="switchPage(\'recharge\')">Start New Cycle</button>'); return; }
     if (state.tasksDone >= state.tasksTotal) { box.innerHTML = card('✅', 'All decisions done today', 'You submitted all ' + state.tasksTotal + ' decisions. New tasks unlock tomorrow.'); return; }
-    if (!liveTasks.length) { box.innerHTML = card('🕒', 'No tasks right now', 'New decision tasks appear when clients publish them. Check back soon.', '<button class="big-btn" onclick="refreshTasks()">Refresh</button>'); return; }
+    if (!liveTasks.length) { box.innerHTML = card('🕒', 'No tasks right now', 'New decision tasks are added automatically every day. Check back soon.', '<button class="big-btn" onclick="refreshTasks()">Refresh</button>'); return; }
     const q = liveTasks[0];
     if (!$id('task-opts')) box.innerHTML = TASK_CARD_ORIGINAL_HTML;
     setTxt('task-num-label', 'Decision #' + (state.tasksDone + 1) + ' of ' + state.tasksTotal);
@@ -2992,6 +2992,166 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   }
   const _rl2 = refreshLive; refreshLive = async function () { await _rl2(); try { renderBot(); } catch (e) {} };
   const _uhd = window.updateHomeDashboard; window.updateHomeDashboard = function () { try { _uhd(); } catch (e) {} const inv = Number(state.invested) || 0, cap = inv * 2; const pc = cap > 0 ? Math.min(100, Math.round((Number(state.totalEarned) || 0) / cap * 100)) : 0; setTxt('cap-pct', pc + '%'); const cf = $id('cap-fill'); if (cf) cf.style.width = pc + '%'; };
+
+  // ═══ v3: auto tasks display, recharge, lock, withdraw sources, forgot password ═══
+  const money = n => '$' + (Number(n) || 0).toFixed(2);
+  const activeCycles = () => ((me && me.cycles) || []).filter(c => c.status === 'active');
+  const _rl3 = refreshLive;
+  refreshLive = async function () {
+    await _rl3();
+    const ac = activeCycles(), committed = ac.reduce((a, c) => a + Number(c.principal), 0);
+    state.committed = committed;
+    if (ac.length > 1) { state.invested = committed; state.totalEarned = ac.reduce((a, c) => a + Number(c.earned), 0); }
+    state.freeDeposit = Math.max(0, +(Number(state.depositBalance || 0) - committed).toFixed(2));
+    try { renderRecharge(); renderLock(); renderWdSrc(); } catch (e) {}
+  };
+  const _rd3 = window.renderDecision;
+  window.renderDecision = function () { _rd3(); const q = liveTasks && liveTasks[0]; if (q && $id('task-cat') && $id('task-opts')) setTxt('task-cat', (q.category || 'Daily').toUpperCase()); };
+
+  // tiny confirm dialog (no native popups)
+  function ask(title, body, okText, cb) {
+    const m = document.createElement('div'); m.style.cssText = 'position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px';
+    m.innerHTML = '<div class="auth-card"><div style="font-size:17px;font-weight:700;margin-bottom:8px">' + esc(title) + '</div><div style="font-size:12.5px;color:var(--muted);line-height:1.7;margin-bottom:14px">' + body + '</div><button class="big-btn" id="ask-ok" style="margin-bottom:8px">' + esc(okText) + '</button><button class="big-btn" id="ask-no" style="background:var(--card2);box-shadow:none;color:var(--text)">Cancel</button></div>';
+    document.body.appendChild(m); $id('ask-no').onclick = () => m.remove(); $id('ask-ok').onclick = () => { m.remove(); cb(); };
+  }
+
+  // ── Recharge: live cards, − / + stepper, deposit + activate ──
+  const stepFor = a => a < 100 ? 5 : a < 500 ? 25 : a < 2000 ? 100 : 250;
+  function setAmt(a) {
+    a = Math.max(5, Math.min(5000, Math.round(a))); state.selectedAmt = a;
+    document.querySelectorAll('#amt-grid .amt-chip, #pg-recharge .two-col .amt-chip').forEach(c => { const m = /\$([\d,]+)/.exec(c.textContent); c.classList.toggle('sel', !!m && Number(m[1].replace(/,/g, '')) === a); });
+    const ci = $id('custom-inp'); if (ci) ci.value = a; updateAmtInfo(a); renderRecharge();
+  }
+  window.selectAmt = function (el, amt) { setAmt(amt); };
+  window.onCustomAmt = function (v) { const a = parseFloat(v); if (!isNaN(a) && a >= 5) { state.selectedAmt = Math.min(5000, a); document.querySelectorAll('#pg-recharge .amt-chip').forEach(c => c.classList.remove('sel')); updateAmtInfo(state.selectedAmt); renderRecharge(); } };
+  window.stepAmt = function (d) { const a = Number(state.selectedAmt) || 25; setAmt(d > 0 ? a + stepFor(a) : a - stepFor(a - 1)); };
+  function renderRecharge() {
+    const pg = $id('pg-recharge'); if (!pg) return;
+    const cards = pg.querySelectorAll('.two-col .card-sm');
+    if (cards[0]) { cards[0].querySelector('.c-label').textContent = 'Free Balance'; setTxt('rc-bal', money(state.freeDeposit)); }
+    if (cards[1]) { cards[1].querySelector('.c-label').textContent = 'Active Packages'; const n = activeCycles().length; setTxt('rc-cycle', String(n)); setTxt('rc-inv', money(state.committed) + ' invested'); }
+    if (!$id('amt-step')) {
+      const wrap = pg.querySelector('.inp-wrap'); if (!wrap) return;
+      const st = document.createElement('div'); st.id = 'amt-step'; st.style.cssText = 'display:flex;align-items:center;gap:10px;margin-top:12px';
+      st.innerHTML = '<button class="big-btn" style="width:52px;padding:12px 0;background:var(--card2);box-shadow:none;color:var(--text);font-size:22px" onclick="stepAmt(-1)">−</button><div id="amt-big" style="flex:1;text-align:center;font-size:26px;font-weight:800;font-family:var(--mono)"></div><button class="big-btn" style="width:52px;padding:12px 0;font-size:22px" onclick="stepAmt(1)">+</button>';
+      wrap.parentNode.insertBefore(st, wrap);
+      const note = document.createElement('div'); note.id = 'rc-note'; note.style.cssText = 'font-size:12px;margin-top:10px;line-height:1.6'; wrap.parentNode.appendChild(note);
+      const conf = pg.querySelector('button.big-btn[onclick="doTopUp()"]');
+      if (conf) { conf.textContent = 'Activate Package →'; const dep = document.createElement('button'); dep.className = 'big-btn'; dep.id = 'rc-dep'; dep.style.cssText = 'background:var(--card2);box-shadow:none;color:var(--text);margin-bottom:0'; dep.textContent = '💰 Deposit Funds'; dep.onclick = () => depositModal(); conf.parentNode.insertBefore(dep, conf); }
+    }
+    const a = Number(state.selectedAmt) || 25; setTxt('amt-big', '$' + a.toLocaleString());
+    const ci = $id('custom-inp'); if (ci && document.activeElement !== ci && Number(ci.value) !== a) ci.value = a;
+    const free = state.freeDeposit || 0, n = $id('rc-note');
+    if (n) n.innerHTML = free >= a ? '<span style="color:var(--green)">✓ Free balance is enough. Tap "Activate Package" to start.</span>' : '<span style="color:var(--amber)">Free balance ' + money(free) + '. You need ' + money(a - free) + ' more: tap "Deposit Funds", then activate after admin approval.</span>';
+  }
+  const _uai3 = window.updateAmtInfo; window.updateAmtInfo = function (a) { _uai3(a); const e = $id('amt-big'); if (e) e.textContent = '$' + Number(a).toLocaleString(); };
+  window.doTopUp = async function () {
+    const amt = Number(state.selectedAmt);
+    if (!amt || amt < 5 || amt > 5000) return showToast('⚠️ Amount must be between $5 and $5000');
+    if (!cfg) { try { cfg = await api('GET', 'config'); } catch (e) { cfg = { deposit_address: '', deposit_network: '' }; } }
+    await refreshLive();
+    if ((state.freeDeposit || 0) < amt) { showToast('Free balance is ' + money(state.freeDeposit) + '. Deposit first.'); return depositModal(); }
+    try { await api('POST', 'cycle', { principal: amt, lock_days: state.activeLock ? Number(state.activeLock) : null }); }
+    catch (e) { return showToast('⚠️ ' + e.message); }
+    await refreshLive(); await loadTasks(); currentQ = 0; refreshAll(); showToast('✅ Package activated: $' + amt + ' (cap $' + amt * 2 + ')'); switchPage('decisions');
+  };
+
+  // ── Lock page: lock an active package, or lock free balance ──
+  const LOCKS = [[7, 5], [15, 12], [30, 25], [60, 50]];
+  function renderLock() {
+    const pg = $id('pg-lock'); if (!pg) return; const host = pg.firstElementChild; if (!host) return;
+    const old = $id('lk-title'); if (old) { const c = old.closest('.card'); if (c) c.style.display = 'none'; }
+    let box = $id('lk-live'); if (!box) { box = document.createElement('div'); box.id = 'lk-live'; box.style.cssText = 'display:flex;flex-direction:column;gap:14px'; host.prepend(box); }
+    const now = Date.now(), ac = activeCycles();
+    const btns = (fn) => '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' + LOCKS.map(l => '<button class="big-btn" style="padding:11px 0;font-size:13px;background:var(--card2);box-shadow:none;color:var(--text)" onclick="' + fn + ',' + l[0] + ')">🔒 ' + l[0] + ' days · +' + l[1] + '%</button>').join('') + '</div>';
+    let h = '';
+    if (!ac.length) h += '<div class="card"><div style="font-size:13px;color:var(--muted);line-height:1.7">You have no active package yet. Activate one from the Top Up page, or lock your free balance below.</div></div>';
+    ac.forEach((c, i) => {
+      const until = c.lock_until ? new Date(c.lock_until).getTime() : 0, locked = until > now;
+      h += '<div class="card" style="border-color:' + (locked ? 'rgba(139,92,246,.4)' : 'var(--border)') + '"><div style="display:flex;justify-content:space-between;align-items:center"><div><div class="c-label">Package ' + (i + 1) + '</div><div style="font-size:18px;font-weight:800;font-family:var(--mono)">' + money(c.principal) + '</div><div style="font-size:11px;color:var(--muted)">Earned ' + money(c.earned) + ' of ' + money(c.cap) + ' cap</div></div>'
+        + (locked ? '<span class="chip chip-green">🔒 LOCKED</span>' : '<span class="chip chip-blue">UNLOCKED</span>') + '</div>'
+        + (locked ? '<div style="margin-top:10px;font-size:12px;color:var(--purple);line-height:1.7">Locked until <b>' + new Date(until).toLocaleDateString('en-GB') + '</b> (' + Math.ceil((until - now) / 864e5) + ' days left) · +' + Number(c.lock_bonus_pct) + '% bonus on rewards</div>'
+          : '<div style="margin-top:10px;font-size:12px;color:var(--muted);line-height:1.7">Lock this package to earn extra rewards. The principal cannot be withdrawn until the lock ends. Profit stays withdrawable anytime.</div>' + btns("lockCycle('" + c.id + "'")) + '</div>';
+    });
+    const free = state.freeDeposit || 0;
+    h += '<div class="card"><div class="sec-title" style="margin-bottom:6px">Lock free balance</div><div style="font-size:12px;color:var(--muted);line-height:1.7">Free balance: <b style="color:var(--text)">' + money(free) + '</b>. Enter an amount to start a new locked package from it.</div>'
+      + (free >= 5 ? '<input class="auth-in" id="lk-amt" type="number" min="5" max="' + Math.min(5000, Math.floor(free)) + '" placeholder="Amount (min $5)" value="' + Math.min(5000, Math.floor(free)) + '" style="margin-top:10px">' + btns('lockFree(0') : '<button class="big-btn" style="margin-top:10px" onclick="switchPage(\'recharge\')">Deposit funds first →</button>') + '</div>';
+    box.innerHTML = h;
+  }
+  window.lockCycle = function (id, days) {
+    const b = LOCKS.find(l => l[0] === days)[1];
+    ask('Lock package for ' + days + ' days?', 'You get <b>+' + b + '%</b> extra on every reward from now on. The principal of this package <b>cannot be withdrawn until the lock ends</b>. This cannot be undone.', 'Lock now', async () => {
+      try { await api('POST', 'lock', { cycle_id: id, days }); showToast('🔒 Locked for ' + days + ' days'); await refreshLive(); refreshAll(); } catch (e) { showToast('⚠️ ' + e.message); } });
+  };
+  window.lockFree = function (_, days) {
+    const amt = Number(($id('lk-amt') || {}).value), b = LOCKS.find(l => l[0] === days)[1];
+    if (!(amt >= 5 && amt <= 5000)) return showToast('⚠️ Amount must be between $5 and $5000');
+    if (amt > (state.freeDeposit || 0)) return showToast('⚠️ Free balance is only ' + money(state.freeDeposit));
+    ask('Lock ' + money(amt) + ' for ' + days + ' days?', 'A new package of <b>' + money(amt) + '</b> starts with <b>+' + b + '%</b> reward bonus. The principal <b>cannot be withdrawn until the lock ends</b>. This cannot be undone.', 'Lock and start', async () => {
+      try { await api('POST', 'cycle', { principal: amt, lock_days: days }); showToast('🔒 Locked ' + money(amt) + ' for ' + days + ' days'); await refreshLive(); await loadTasks(); refreshAll(); } catch (e) { showToast('⚠️ ' + e.message); } });
+  };
+
+  // ── Withdraw: choose Earnings or free Deposit ──
+  let wdSrc = 'earnings';
+  const srcBal = () => wdSrc === 'earnings' ? Number(state.profit || 0) : Number(state.freeDeposit || 0);
+  function renderWdSrc() {
+    const pg = $id('pg-withdraw'); if (!pg) return;
+    const cards = pg.querySelectorAll('.two-col .card-sm');
+    if (cards[0]) { cards[0].querySelector('.c-label').textContent = 'Earnings Available'; setTxt('wd-profit', money(state.profit)); cards[0].querySelector('.c-sub').textContent = 'Withdraw anytime'; }
+    if (cards[1]) { cards[1].querySelector('.c-label').textContent = 'Free Deposit'; setTxt('wd-principal', money(state.freeDeposit)); const sub = cards[1].querySelector('.c-sub'); const lk = activeCycles().some(c => c.lock_until && new Date(c.lock_until) > new Date()); sub.textContent = lk ? 'Locked packages excluded' : 'Not in a package'; sub.style.color = 'var(--green)'; }
+    if (!$id('wd-src')) {
+      const card = document.createElement('div'); card.className = 'card'; card.id = 'wd-src';
+      card.innerHTML = '<div class="sec-title" style="margin-bottom:10px">Withdraw From</div><div style="display:flex;gap:8px"><div class="amt-chip sel" id="ws-earnings" style="flex:1;font-size:12px" onclick="setWdSrc(\'earnings\')">Earnings</div><div class="amt-chip" id="ws-deposit" style="flex:1;font-size:12px" onclick="setWdSrc(\'deposit\')">Free Deposit</div></div><div id="ws-note" style="font-size:11.5px;color:var(--muted);margin-top:8px"></div>';
+      pg.querySelector('.card').before(card);
+      const chips = pg.querySelectorAll('.three-col .amt-chip'); if (chips[0]) chips[0].textContent = 'All';
+    }
+    $id('ws-earnings').classList.toggle('sel', wdSrc === 'earnings'); $id('ws-deposit').classList.toggle('sel', wdSrc === 'deposit');
+    setTxt('ws-note', 'Available: ' + money(srcBal()));
+  }
+  window.setWdSrc = function (w) { wdSrc = w; renderWdSrc(); };
+  window.setWdAmt = function (v) { $id('wd-amt').value = (String(v) === '92.80' ? srcBal().toFixed(2) : v); };
+  window.doWithdraw = async function () {
+    const amt = parseFloat($id('wd-amt').value), w = ensureExtra().wallet;
+    if (!w) { showToast('⚠️ Add your wallet address first'); return switchPage('wallet'); }
+    if (!amt || amt < 5) return showToast('⚠️ Minimum withdrawal $5');
+    if (amt > srcBal() + 1e-9) return showToast('⚠️ Available: ' + money(srcBal()));
+    try { const r = await api('POST', 'withdraw', { wallet: wdSrc, amount: amt, address: w }); showToast('✅ ' + r.note); }
+    catch (e) { return showToast('⚠️ ' + e.message); }
+    $id('wd-amt').value = ''; await refreshLive(); refreshAll();
+  };
+
+  // ── Forgot password with email OTP ──
+  const _sam = window.setAuthMode; window.setAuthMode = function (m) { _sam(m); const f = $id('forgot-link'); if (f) f.style.display = m === 'login' ? 'block' : 'none'; };
+  window.openForgot = function () {
+    if ($id('fp-modal')) return;
+    const m = document.createElement('div'); m.id = 'fp-modal'; m.style.cssText = 'position:fixed;inset:0;z-index:1300;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
+    document.body.appendChild(m); let email = $id('f-email').value.trim().toLowerCase();
+    const X = '<button class="big-btn" id="fp-x" style="background:var(--card2);box-shadow:none;color:var(--text);margin-top:8px">Cancel</button>';
+    const fin = () => { const x = $id('fp-x'); if (x) x.onclick = () => m.remove(); };
+    function step1(msg) {
+      m.innerHTML = '<div class="auth-card"><div style="font-size:18px;font-weight:700;margin-bottom:6px">Forgot password</div><div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:10px">Enter your registered email. We will send a 6-digit verification code.</div><input class="auth-in" id="fp-email" type="email" placeholder="Email" value="' + esc(email) + '"><div id="fp-err" style="color:var(--red);font-size:12px;min-height:16px">' + esc(msg || '') + '</div><button class="big-btn" id="fp-go">Send code</button>' + X + '</div>'; fin();
+      $id('fp-go').onclick = async () => { email = $id('fp-email').value.trim().toLowerCase(); const b = $id('fp-go'); b.disabled = true; b.textContent = 'Sending…';
+        try { await api('POST', 'auth/forgot', { email }); step2(); } catch (e) { b.disabled = false; b.textContent = 'Send code'; $id('fp-err').textContent = e.message; } };
+    }
+    function step2(msg) {
+      m.innerHTML = '<div class="auth-card"><div style="font-size:18px;font-weight:700;margin-bottom:6px">Enter code</div><div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:10px">If <b>' + esc(email) + '</b> is registered, a 6-digit code was sent. It is valid for 10 minutes.</div><input class="auth-in" id="fp-otp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code"><input class="auth-in" id="fp-pw" type="password" placeholder="New password (min 6)" autocomplete="new-password"><input class="auth-in" id="fp-pw2" type="password" placeholder="Confirm new password" autocomplete="new-password"><div id="fp-err" style="color:var(--red);font-size:12px;min-height:16px">' + esc(msg || '') + '</div><button class="big-btn" id="fp-go">Verify and reset password</button><div style="text-align:center;margin-top:10px;font-size:12px"><a href="#" id="fp-re" style="color:var(--cyan)">Resend code</a></div>' + X + '</div>'; fin();
+      $id('fp-re').onclick = async e => { e.preventDefault(); try { await api('POST', 'auth/forgot', { email }); $id('fp-err').style.color = 'var(--green)'; $id('fp-err').textContent = 'A new code was sent.'; } catch (x) { $id('fp-err').style.color = 'var(--red)'; $id('fp-err').textContent = x.message; } };
+      $id('fp-go').onclick = async () => { const pw = $id('fp-pw').value, otp = $id('fp-otp').value.trim(), err = t => { $id('fp-err').style.color = 'var(--red)'; $id('fp-err').textContent = t; };
+        if (!/^\d{6}$/.test(otp)) return err('Enter the 6-digit code'); if (pw.length < 6) return err('Password must be at least 6 characters'); if (pw !== $id('fp-pw2').value) return err('Passwords do not match');
+        const b = $id('fp-go'); b.disabled = true;
+        try { const r = await api('POST', 'auth/reset', { email, otp, password: pw }); step3(r, pw); } catch (e) { b.disabled = false; err(e.message); } };
+    }
+    function step3(r, pw) {
+      const sl = r.slip, text = 'ADCE Password Reset Slip\nUser Name: ' + sl.name + '\nEmail: ' + sl.email + '\nNew Password: ' + pw + '\nReferral code: ' + sl.ref_code + '\nDate: ' + sl.date;
+      m.innerHTML = '<div class="auth-card"><div style="text-align:center;font-size:40px">✅</div><div style="text-align:center;font-size:19px;font-weight:700;margin:6px 0 14px">Password Reset Successful</div><div class="row"><span>User Name</span><b>' + esc(sl.name) + '</b></div><div class="row"><span>Email</span><b>' + esc(sl.email) + '</b></div><div class="row"><span>New Password</span><b>' + esc(pw) + '</b></div><div class="row"><span>Date</span><b>' + esc(sl.date) + '</b></div><div style="font-size:11.5px;margin:10px 0;color:' + (r.emailed ? 'var(--green)' : 'var(--amber)') + '">' + (r.emailed ? '📧 This slip was also sent to your email (without the password, for your security).' : '⚠️ We could not email the slip. Please save this one.') + '</div><button class="big-btn" id="sp-copy" style="margin-bottom:8px">Copy Details</button><button class="big-btn" id="sp-dl" style="margin-bottom:8px;background:var(--card2);box-shadow:none;color:var(--text)">Download Slip</button><button class="big-btn" id="sp-go">Go to Login</button></div>';
+      $id('sp-copy').onclick = async () => { try { await navigator.clipboard.writeText(text); showToast('Copied'); } catch (e) {} };
+      $id('sp-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'ADCE-reset-slip.txt'; a.click(); };
+      $id('sp-go').onclick = () => { m.remove(); setAuthMode('login'); $id('f-email').value = sl.email; $id('f-pass').value = ''; };
+    }
+    step1();
+  };
+  const _sl3 = window.syncLabels; window.syncLabels = function () { _sl3(); try { renderRecharge(); renderWdSrc(); } catch (e) {} };
+  try { window.setAuthMode(authMode || 'login'); } catch (e) {}
 
   // ── Boot: restore session ──
   if (tok()) { $id('auth-screen').style.display = 'none'; currentUser = 'live'; window.loadUser(); }
