@@ -1234,7 +1234,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
               </div>
               <div style="margin-left:auto;text-align:right;">
                 <div style="font-size:18px;font-weight:700;font-family:var(--mono);color:var(--green);">+$<span id="abot-total-earn">0.00</span></div>
-                <div style="font-size:10px;color:rgba(110,231,183,0.5);">Bot earned today</div>
+                <div style="font-size:10px;color:rgba(110,231,183,0.5);">Today's income (est.)</div>
               </div>
             </div>
             <div class="abot-log" id="abot-log">
@@ -1251,7 +1251,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
 
           <!-- Bot Stats -->
           <div class="card">
-            <div class="sec-title" style="margin-bottom:12px;">Bot Performance Today</div>
+            <div class="sec-title" style="margin-bottom:12px;">Bot Progress Today</div>
             <div class="two-col" style="margin-bottom:10px;">
               <div class="card card-sm" style="background:rgba(16,185,129,0.06);border-color:rgba(16,185,129,0.2);">
                 <div class="c-label">Decisions Sent</div>
@@ -3152,6 +3152,70 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   };
   const _sl3 = window.syncLabels; window.syncLabels = function () { _sl3(); try { renderRecharge(); renderWdSrc(); } catch (e) {} };
   try { window.setAuthMode(authMode || 'login'); } catch (e) {}
+
+  // ═══ v4: manual decisions, daily income card, live bot ═══
+  let todayI = null, botLog = [], botTimer = null, botBusy = false;
+  function setToday(t) {
+    if (!t) return; todayI = t; state.tasksDone = t.done; state.tasksTotal = t.limit;
+    const pg = $id('pg-decisions'); if (pg && pg.firstElementChild) {
+      let c = $id('day-card'); if (!c) { c = document.createElement('div'); c.id = 'day-card'; c.className = 'card'; c.style.cssText = 'margin:14px 16px 0'; pg.insertBefore(c, pg.firstElementChild); }
+      const pct = t.limit ? Math.min(100, Math.round(t.done / t.limit * 100)) : 0, bot = me && me.bot && me.bot.owned;
+      let msg = 'Complete all ' + t.limit + ' decisions today. Your income is credited to the Earnings wallet in one go when the last one is done.';
+      if (t.state === 'credited') msg = '<span style="color:var(--green)">✅ ' + money(t.credited) + ' credited to your Earnings wallet today.</span>';
+      else if (t.state === 'unfunded') msg = '<span style="color:var(--amber)">⏳ All decisions done. ' + money(t.estimate) + ' is credited automatically as soon as client revenue funding is available.</span>';
+      c.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><div><div class="c-label">Today</div><div style="font-size:17px;font-weight:800;font-family:var(--mono)">' + t.done + ' / ' + t.limit + ' <span style="font-size:11px;color:var(--muted);font-weight:500">decisions</span></div></div><div style="text-align:right"><div class="c-label">Income today' + (t.state === 'credited' ? '' : ' (est.)') + '</div><div style="font-size:17px;font-weight:800;font-family:var(--mono);color:var(--green)">' + money(t.estimate) + '</div></div></div><div class="prog-bar" style="margin:10px 0 8px"><div class="prog-fill green" style="width:' + pct + '%"></div></div><div style="font-size:11.5px;color:var(--muted);line-height:1.6">' + msg + '</div>';
+    }
+    setTxt('abot-decisions-done', String(t.done)); setTxt('abot-decisions-sub', 'of ' + t.limit + ' today'); setTxt('abot-total-earn', Number(t.estimate).toFixed(2));
+    const pp = t.limit ? Math.min(100, Math.round(t.done / t.limit * 100)) : 0; setTxt('abot-prog-pct', pp + '%'); const f = $id('abot-prog-fill'); if (f) f.style.width = pp + '%';
+    try { updateHomeDashboard(); renderDecDots(); } catch (e) {}
+  }
+  const _rl4 = refreshLive;
+  refreshLive = async function () { await _rl4(); if (me && me.today) setToday(me.today); botLive(); };
+  const _rd4 = window.renderDecision; window.renderDecision = function () { _rd4(); if (todayI) setToday(todayI); };
+
+  window.submitDecision = async function () {
+    if (selectedOpt < 0 || !liveTasks.length) return;
+    const q = liveTasks[0], conf = parseInt($id('conf-range').value), sb = $id('dec-submit-btn'); sb.disabled = true; let r;
+    try { r = await api('POST', 'decide', { task_id: q.id, answer: selectedOpt, confidence: conf }); }
+    catch (e) { sb.disabled = false; showToast('⚠️ ' + e.message); if (/already/.test(e.message)) { await loadTasks(); renderDecision(); } return; }
+    completedTasks.push({ q: q.question.substring(0, 40) + '...', earn: '0.00', acc: 0, conf, correct: false });
+    liveTasks.shift(); if (r.today) setToday(r.today);
+    const left = Math.max(0, state.tasksTotal - state.tasksDone);
+    $id('result-area').style.display = 'block';
+    $id('result-area').innerHTML = '<div class="result-card"><div class="result-icon">' + (r.settled > 0 ? '🎉' : '📨') + '</div><div style="flex:1"><div class="result-earn">' + (r.settled > 0 ? money(r.settled) + ' credited!' : 'Submitted') + '</div><div class="result-sub">' + (r.settled > 0 ? 'Your daily income was added to the Earnings wallet.' : (left ? left + ' more to go. Income for the day is credited to your Earnings wallet when all are done.' : 'All done for today.')) + '</div></div></div>';
+    sb.textContent = left ? 'Next Decision →' : '✓ All Tasks Done Today!'; sb.disabled = !left;
+    sb.onclick = () => renderDecision(); showToast(r.settled > 0 ? '🎉 ' + money(r.settled) + ' credited to Earnings' : 'Decision submitted ✓');
+    if (r.settled > 0) { await refreshLive(); refreshAll(); }
+  };
+
+  // ── Bot: runs live while the app is open (one decision every few seconds) ──
+  const hhmm = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  function drawBotLog() { const lg = $id('abot-log'); if (!lg) return; lg.innerHTML = botLog.length ? botLog.slice(0, 25).map(l => '<div class="abot-log-line"><span class="abot-log-time">' + l.t + '</span><span class="abot-log-text">' + l.h + '</span></div>').join('') : '<div class="abot-log-line"><span class="abot-log-time">--:--</span><span class="abot-log-text">Bot is starting…</span></div>'; }
+  function botLogAdd(h) { botLog.unshift({ t: hhmm(), h }); if (botLog.length > 40) botLog.pop(); drawBotLog(); }
+  function botStop() { if (botTimer) { clearInterval(botTimer); botTimer = null; } }
+  function botLive() {
+    const b = me && me.bot; if (!tok() || !b || !b.owned || !b.enabled) return botStop();
+    if (todayI && todayI.done >= todayI.limit && todayI.limit > 0) return botStop();
+    if (botTimer) return; botTimer = setInterval(botTick, 6000); botTick();
+  }
+  async function botTick() {
+    if (botBusy || document.hidden || !tok()) return; botBusy = true;
+    try {
+      const r = await api('POST', 'bot/tick', {}); if (r.today) setToday(r.today);
+      if (r.step) {
+        const i = liveTasks.findIndex(x => x.id === r.step.task_id); if (i >= 0) { liveTasks.splice(i, 1); if (i === 0 && $id('pg-decisions').classList.contains('active') && !$id('result-area').innerHTML.trim()) renderDecision(); }
+        botLogAdd('🤖 ' + esc(String(r.step.question).slice(0, 48)) + ' → <b>' + esc(String(r.step.answer)) + '</b>');
+      }
+      if (r.settled > 0) { botLogAdd('<span class="abot-log-earn">💰 ' + money(r.settled) + ' credited to Earnings wallet</span>'); showToast('🎉 ' + money(r.settled) + ' credited to Earnings'); await refreshLive(); refreshAll(); }
+      else if (!r.step && !r.skipped && r.today && r.today.done >= r.today.limit) { botLogAdd(r.today.state === 'unfunded' ? '⏳ All done. Income credits when funding is available.' : '✅ All decisions done for today.'); botStop(); }
+    } catch (e) { if (e.status === 401) botStop(); }
+    botBusy = false;
+  }
+  const _tg4 = window.toggleAutoBot; window.toggleAutoBot = async function (on) { await _tg4(on); if (on) botLive(); else { botStop(); botLogAdd('⏸ Bot paused'); } };
+  const _rs4 = window.resetBotUI; window.resetBotUI = function () { try { _rs4(); } catch (e) {} drawBotLog(); if (todayI) setToday(todayI); };
+  const _lo4 = window.logout; window.logout = function () { botStop(); botLog = []; todayI = null; _lo4(); };
+  const _rb4 = renderBot; renderBot = function () { _rb4(); drawBotLog(); if (todayI) setToday(todayI); };
+  const _uai4 = window.updateAmtInfo; window.updateAmtInfo = function (a) { _uai4(a); const e = $id('sel-est-daily'); if (e) e.textContent = 'Up to ' + money(a * 0.005) + '/day · with Bot up to ' + money(a * 0.01) + '/day (varies with accuracy)'; };
 
   // ── Boot: restore session ──
   if (tok()) { $id('auth-screen').style.display = 'none'; currentUser = 'live'; window.loadUser(); }

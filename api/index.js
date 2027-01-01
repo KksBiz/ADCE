@@ -26,34 +26,126 @@ const actorOf = req => { const t = adminTok(req); return t ? 'admin:' + t.email 
 async function audit(actor, action, detail) { try { await sb.from('audit_log').insert({ actor, action, detail: detail || null }); } catch (e) {} }
 const BOT_FEE = 25;
 
-// Auto bot: submits open tasks for a bot user, following the current crowd majority (confidence 70)
-async function runBot(uid) {
-  const { data: u } = await sb.from('users').select('auto_bot,bot_enabled').eq('id', uid).single();
-  if (!u || !u.auto_bot || !u.bot_enabled) return 0;
-  const { data: act } = await sb.from('cycles').select('id').eq('user_id', uid).eq('status', 'active').limit(1);
-  if (!act || !act.length) return 0;
-  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
-  const [{ count }, lim, { data: done }] = await Promise.all([
-    sb.from('decisions').select('id', { count: 'exact', head: true }).eq('user_id', uid).gte('submitted_at', today.toISOString()),
-    sb.rpc('daily_limit', { p_user: uid }), sb.from('decisions').select('task_id').eq('user_id', uid)]);
-  let left = (lim.data || 0) - (count || 0); if (left <= 0) return 0;
+
+// ---------- Daily income engine ----------
+// Income per cycle per day = principal x rate, split over the day's N decisions.
+// rate (percent) sits in a band: without Bot 0.3-0.5, with Bot 0.5-1.0. Position inside the band = decision quality
+// q = accuracy/100 x confidence/100 (accuracy 100 if the answer matches the crowd majority, else 30).
+// All N decisions done -> the whole day is credited to the Earnings wallet in ONE entry. Still blocked unless funded by verified client revenue.
+const RATE = { manual: [0.3, 0.5], bot: [0.5, 1.0] };
+const r6 = x => +Number(x).toFixed(6);
+const dayStart = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); return d; };
+async function openTasksFor(uid, left) {
+  const { data: done } = await sb.from('decisions').select('task_id').eq('user_id', uid);
   const ids = (done || []).map(d => d.task_id);
-  let q = sb.from('decision_tasks').select('id,options').or('closes_at.is.null,closes_at.gt.' + new Date().toISOString()).limit(left);
+  let q = sb.from('decision_tasks').select('id,question,options,value_per_decision,closes_at,category').or('closes_at.is.null,closes_at.gt.' + new Date().toISOString()).order('created_at', { ascending: false }).limit(400);
   if (ids.length) q = q.not('id', 'in', '(' + ids.join(',') + ')');
-  const { data: tasks } = await q; let n = 0;
-  for (const t of tasks || []) {
-    if (left <= 0) break;
+  const { data } = await q; const by = {}; (data || []).forEach(t => { (by[t.category || 'General'] = by[t.category || 'General'] || []).push(t); });
+  const keys = Object.keys(by), mixed = [];
+  for (let i = 0; mixed.length < left; i++) { let any = false; for (const k of keys) { if (by[k][i]) { any = true; if (mixed.length < left) mixed.push(by[k][i]); } } if (!any) break; }
+  return mixed;
+}
+// Works out today's income for a user. Pure calculation, nothing is written.
+async function computeDay(uid) {
+  const day = todayUTC();
+  const [{ data: u }, { data: cycles }, lim, { data: decs }] = await Promise.all([
+    sb.from('users').select('auto_bot').eq('id', uid).single(),
+    sb.from('cycles').select('id,principal,cap,earned,lock_bonus_pct').eq('user_id', uid).eq('status', 'active').order('created_at'),
+    sb.rpc('daily_limit', { p_user: uid }),
+    sb.from('decisions').select('id,task_id,answer,confidence').eq('user_id', uid).gte('submitted_at', dayStart().toISOString())]);
+  const N = lim.data || 0, out = { day, N, done: (decs || []).length, cycles: cycles || [], pending: [], per: [], total: 0, credited: 0, band: (u && u.auto_bot) ? RATE.bot : RATE.manual };
+  const { data: led } = await sb.from('ledger').select('amount,note').eq('user_id', uid).like('note', 'daily:' + day + ':%');
+  out.credited = r6((led || []).reduce((a, r) => a + Number(r.amount), 0)); out.ledgerNotes = (led || []).map(r => r.note);
+  if (!decs || !decs.length || !N || !out.cycles.length) return out;
+  const { data: sc } = await sb.from('decision_scores').select('decision_id').in('decision_id', decs.map(d => d.id));
+  const scored = new Set((sc || []).map(x => x.decision_id));
+  const { data: tk } = await sb.from('decision_tasks').select('id,auto').in('id', [...new Set(decs.map(d => d.task_id))]);
+  const auto = new Set((tk || []).filter(t => t.auto).map(t => t.id));
+  out.pending = decs.filter(d => auto.has(d.task_id) && !scored.has(d.id));
+  if (!out.pending.length) return out;
+  const { data: all } = await sb.from('decisions').select('task_id,answer').in('task_id', [...new Set(out.pending.map(d => d.task_id))]).limit(20000);
+  const cnt = {}; (all || []).forEach(a => { cnt[a.task_id] = cnt[a.task_id] || {}; cnt[a.task_id][a.answer] = (cnt[a.task_id][a.answer] || 0) + 1; });
+  const [lo, hi] = out.band;
+  out.qs = out.pending.map(d => { const c = cnt[d.task_id] || {}, top = Object.keys(c).sort((a, b) => c[b] - c[a])[0]; const acc = Number(top) === d.answer ? 100 : 30; const q = acc / 100 * d.confidence / 100; return { id: d.id, acc, q, rate: lo + (hi - lo) * q }; });
+  out.per = out.cycles.map(c => {
+    let amt = out.qs.reduce((a, x) => a + Number(c.principal) * x.rate / 100 / N, 0) * (1 + Number(c.lock_bonus_pct || 0) / 100);
+    amt = Math.max(0, Math.min(r6(amt), r6(Number(c.cap) - Number(c.earned))));
+    return { cycle: c, amount: r6(amt) };
+  });
+  out.total = r6(out.per.reduce((a, x) => a + x.amount, 0));
+  return out;
+}
+async function payUplines(uid, reward) {
+  const { data: lv } = await sb.from('referral_levels').select('level,pct').eq('enabled', true);
+  const { data: anc } = await sb.from('referral_tree').select('ancestor,level').eq('descendant', uid); let sum = 0;
+  for (const a of anc || []) {
+    const l = (lv || []).find(x => x.level === a.level); if (!l) continue;
+    const { data: ac } = await sb.from('cycles').select('id').eq('user_id', a.ancestor).eq('status', 'active').limit(1);
+    if (!ac || !ac.length) continue;
+    const bonus = r6(reward * l.pct / 100); if (bonus <= 0) continue;
+    const { error } = await sb.from('ledger').insert({ user_id: a.ancestor, kind: 'referral_bonus', amount: bonus, note: 'team:' + uid.slice(0, 8) });
+    if (!error) sum += bonus;
+  }
+  return sum;
+}
+// Credit the day. Normal: only when all N decisions are done. force: settle what exists (end of day).
+async function settleUser(uid, force) {
+  const d = await computeDay(uid);
+  if (!d.pending.length) return { settled: 0, credited: d.credited, state: d.credited > 0 ? 'credited' : 'none' };
+  if (!force && d.pending.length < d.N) return { settled: 0, credited: d.credited, state: 'waiting' };
+  let paid = 0, blocked = false;
+  for (const x of d.per) {
+    const note = 'daily:' + d.day + ':' + x.cycle.id;
+    if (d.ledgerNotes.includes(note)) continue;
+    if (x.amount <= 0) continue;
+    const { error } = await sb.from('ledger').insert({ user_id: uid, kind: 'decision_reward', amount: x.amount, cycle_id: x.cycle.id, note });
+    if (error) { if (/not funded/.test(error.message)) { blocked = true; break; } continue; }
+    paid += x.amount; await payUplines(uid, x.amount);
+  }
+  if (blocked) return { settled: 0, pending: d.total, state: 'unfunded' };
+  const part = Math.min(100, Math.round(100 * d.pending.length / Math.max(1, d.N)));
+  const share = d.pending.length ? r6(d.total / d.pending.length) : 0;
+  await sb.from('decision_scores').insert(d.qs.map(x => ({ decision_id: x.id, accuracy: x.acc, participation: part, reward: share })));
+  audit('system', 'income.credit', { user: uid.slice(0, 8), day: d.day, amount: r6(paid), decisions: d.pending.length });
+  return { settled: r6(paid), state: 'credited' };
+}
+async function todayInfo(uid) {
+  const d = await computeDay(uid); const allDone = d.N > 0 && d.done >= d.N;
+  const credited = d.credited, est = d.pending.length ? d.total : 0;
+  return { done: d.done, limit: d.N, estimate: r6(credited + est), credited, band: d.band, state: credited > 0 && !d.pending.length ? 'credited' : (allDone ? 'unfunded' : 'working') };
+}
+// Bot: one step = submit one open task (taken from the END of the user's task list so manual play is not disturbed)
+async function botStep(uid) {
+  const { data: u } = await sb.from('users').select('auto_bot,bot_enabled').eq('id', uid).single();
+  if (!u || !u.auto_bot || !u.bot_enabled) return null;
+  const lim = (await sb.rpc('daily_limit', { p_user: uid })).data || 0;
+  const { count } = await sb.from('decisions').select('id', { count: 'exact', head: true }).eq('user_id', uid).gte('submitted_at', dayStart().toISOString());
+  const left = lim - (count || 0); if (left <= 0) return null;
+  const list = (await openTasksFor(uid, left)).reverse();
+  for (const t of list) {
     const { data: ds } = await sb.from('decisions').select('answer').eq('task_id', t.id).limit(2000);
     const c = {}; (ds || []).forEach(d => { c[d.answer] = (c[d.answer] || 0) + 1; });
-    const top = Object.keys(c).sort((a, b) => c[b] - c[a])[0];
-    const nOpt = Array.isArray(t.options) ? t.options.length : 2;
+    const top = Object.keys(c).sort((a, b) => c[b] - c[a])[0], nOpt = Array.isArray(t.options) ? t.options.length : 2;
     const ans = top !== undefined ? Number(top) : Math.floor(Math.random() * Math.max(1, nOpt));
     const { error } = await sb.from('decisions').insert({ task_id: t.id, user_id: uid, answer: ans, confidence: 70, by_bot: true });
-    if (!error) { n++; left--; }
+    if (!error) return { task_id: t.id, question: t.question, answer: Array.isArray(t.options) ? t.options[ans] : ans };
   }
+  return null;
+}
+async function runBot(uid) { let n = 0; for (let i = 0; i < 100; i++) { const r = await botStep(uid).catch(() => null); if (!r) break; n++; } return n; }
+async function runBotAll() {
+  await ensureDailyTasks().catch(() => 0);
+  const { data } = await sb.from('users').select('id').eq('auto_bot', true).eq('bot_enabled', true).limit(500); let n = 0;
+  for (const u of data || []) n += await runBot(u.id).catch(() => 0);
   return n;
 }
-async function runBotAll() { await ensureDailyTasks().catch(() => 0); const { data } = await sb.from('users').select('id').eq('auto_bot', true).eq('bot_enabled', true).limit(500); let n = 0; for (const u of data || []) n += await runBot(u.id).catch(() => 0); return n; }
+// End of day: bots finish their quota, then every user's decisions are credited (partial days pay in proportion).
+async function settleAll() {
+  const bots = await runBotAll(); const { data } = await sb.from('decisions').select('user_id').gte('submitted_at', dayStart().toISOString()).limit(5000);
+  const ids = [...new Set((data || []).map(d => d.user_id))]; let credited = 0, users = 0;
+  for (const id of ids) { const r = await settleUser(id, true).catch(() => null); if (r && r.settled > 0) { credited += r.settled; users++; } }
+  return { bot_decisions: bots, users_credited: users, credited: r6(credited) };
+}
 const hashPw = pw => { const salt = crypto.randomBytes(16).toString('hex'); return salt + ':' + crypto.scryptSync(pw, salt, 32).toString('hex'); };
 const checkPw = (pw, h) => { const [salt, hx] = String(h).split(':'); return !!salt && safeEq(crypto.scryptSync(String(pw), salt, 32).toString('hex'), hx); };
 
@@ -122,7 +214,7 @@ R['POST login'] = async (req, res, b) => {
 };
 R['GET me'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
-  await runBot(u.id).catch(() => 0);
+  await settleUser(u.id, false).catch(() => 0);
   const today = new Date(); today.setUTCHours(0, 0, 0, 0);
   const [prof, bal, cyc, cnt, lim, botRows] = await Promise.all([
     sb.from('users').select('public_id,name,email,phone,country_code,ref_code,auto_bot,bot_enabled,created_at,activated_at').eq('id', u.id).single(), balances(u.id),
@@ -131,25 +223,28 @@ R['GET me'] = async (req, res) => {
     sb.rpc('daily_limit', { p_user: u.id }),
     sb.from('decisions').select('submitted_at').eq('user_id', u.id).eq('by_bot', true).order('submitted_at', { ascending: false }).limit(200)]);
   const br = botRows.data || [], botToday = br.filter(r => new Date(r.submitted_at) >= today).length;
-  return send(res, 200, { user: prof.data, balances: bal, cycles: cyc.data, decisions_today: cnt.count || 0, daily_limit: lim.data || 0, bot: { owned: !!(prof.data && prof.data.auto_bot), enabled: !!(prof.data && prof.data.bot_enabled), today: botToday, total: br.length, last: br.slice(0, 6).map(r => r.submitted_at) } });
+  return send(res, 200, { user: prof.data, balances: bal, cycles: cyc.data, decisions_today: cnt.count || 0, daily_limit: lim.data || 0, today: await todayInfo(u.id).catch(() => null), bot: { owned: !!(prof.data && prof.data.auto_bot), enabled: !!(prof.data && prof.data.bot_enabled), today: botToday, total: br.length, last: br.slice(0, 6).map(r => r.submitted_at) } });
 };
 R['GET tasks'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
   await ensureDailyTasks().catch(() => 0);
-  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
-  const [{ data: done }, lim, { count }] = await Promise.all([sb.from('decisions').select('task_id').eq('user_id', u.id), sb.rpc('daily_limit', { p_user: u.id }),
-    sb.from('decisions').select('id', { count: 'exact', head: true }).eq('user_id', u.id).gte('submitted_at', today.toISOString())]);
+  const [lim, { count }] = await Promise.all([sb.rpc('daily_limit', { p_user: u.id }), sb.from('decisions').select('id', { count: 'exact', head: true }).eq('user_id', u.id).gte('submitted_at', dayStart().toISOString())]);
   const left = Math.max(0, (lim.data || 0) - (count || 0));
-  if (!left) return send(res, 200, { tasks: [] });
-  const ids = (done || []).map(d => d.task_id);
-  let q = sb.from('decision_tasks').select('id,question,options,value_per_decision,closes_at,category').or('closes_at.is.null,closes_at.gt.' + new Date().toISOString()).order('created_at', { ascending: false }).limit(400);
-  if (ids.length) q = q.not('id', 'in', '(' + ids.join(',') + ')');
-  const { data } = await q;
-  // mix categories: round-robin so every package size sees a variety
-  const by = {}; (data || []).forEach(t => { (by[t.category || 'General'] = by[t.category || 'General'] || []).push(t); });
-  const keys = Object.keys(by), mixed = [];
-  for (let i = 0; mixed.length < left; i++) { let any = false; for (const k of keys) { if (by[k][i]) { any = true; if (mixed.length < left) mixed.push(by[k][i]); } } if (!any) break; }
-  return send(res, 200, { tasks: mixed });
+  return send(res, 200, { tasks: left ? await openTasksFor(u.id, left) : [] });
+};
+R['POST decide'] = async (req, res, b) => {
+  const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
+  const ans = Number(b.answer), conf = Number(b.confidence);
+  if (!b.task_id || !Number.isInteger(ans) || ans < 0) return send(res, 400, { error: 'Invalid answer' });
+  if (!(conf >= 0 && conf <= 100)) return send(res, 400, { error: 'Confidence must be 0 to 100' });
+  const { data: t } = await sb.from('decision_tasks').select('id,options,closes_at').eq('id', b.task_id).maybeSingle();
+  if (!t) return send(res, 404, { error: 'Task not found' });
+  if (t.closes_at && new Date(t.closes_at) <= new Date()) return send(res, 400, { error: 'This task is closed' });
+  if (Array.isArray(t.options) && ans >= t.options.length) return send(res, 400, { error: 'Invalid option' });
+  const { error } = await sb.from('decisions').insert({ task_id: t.id, user_id: u.id, answer: ans, confidence: Math.round(conf), by_bot: false });
+  if (error) return send(res, 400, { error: /duplicate|unique/i.test(error.message) ? 'You already answered this task' : error.message });
+  const st = await settleUser(u.id, false).catch(() => ({ settled: 0 }));
+  return send(res, 200, { ok: true, settled: st.settled || 0, today: await todayInfo(u.id) });
 };
 R['POST cycle'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -198,14 +293,25 @@ R['POST bot/purchase'] = async (req, res) => {
   if (error) return send(res, 400, { error: error.message });
   await sb.from('users').update({ auto_bot: true, bot_enabled: true }).eq('id', u.id);
   audit('user:' + u.email, 'bot.purchase', { fee: BOT_FEE });
-  const n = await runBot(u.id).catch(() => 0);
-  return send(res, 200, { ok: true, submitted: n });
+  return send(res, 200, { ok: true });
 };
 R['POST bot/toggle'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
   await sb.from('users').update({ bot_enabled: !!b.enabled }).eq('id', u.id).eq('auto_bot', true);
-  if (b.enabled) await runBot(u.id).catch(() => 0);
   return send(res, 200, { ok: true });
+};
+R['POST bot/tick'] = async (req, res) => {
+  const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
+  const { data: last } = await sb.from('decisions').select('submitted_at').eq('user_id', u.id).eq('by_bot', true).order('submitted_at', { ascending: false }).limit(1).maybeSingle();
+  if (last && Date.now() - new Date(last.submitted_at).getTime() < 3000) return send(res, 200, { skipped: true, today: await todayInfo(u.id) });
+  await ensureDailyTasks().catch(() => 0);
+  const step = await botStep(u.id).catch(() => null);
+  let settled = 0; if (step) { const st = await settleUser(u.id, false).catch(() => ({ settled: 0 })); settled = st.settled || 0; }
+  return send(res, 200, { step, settled, today: await todayInfo(u.id) });
+};
+R['GET cron/daily'] = async (req, res) => {
+  if (!process.env.CRON_SECRET || !safeEq(req.headers.authorization || '', 'Bearer ' + process.env.CRON_SECRET)) return send(res, 403, { error: 'forbidden' });
+  const r = await settleAll(); audit('system', 'cron.daily', r); return send(res, 200, r);
 };
 R['GET config'] = async (req, res) => {
   const { data } = await sb.from('app_settings').select('key,value').in('key', ['deposit_address', 'deposit_network']);
@@ -277,6 +383,7 @@ R['POST admin/setting'] = async (req, res, b) => { audit(actorOf(req), 'setting.
 // Close a task: accuracy = agreement with crowd majority; pay rewards + 10-level bonuses (only if funded by verified client revenue)
 R['POST admin/close'] = async (req, res, b) => { audit(actorOf(req), 'task.close', { key: b.key, id: b.task_id || b.payment_id || b.client_id, amount: b.amount });
   const { data: task } = await sb.from('decision_tasks').select('*').eq('id', b.task_id).single();
+  if (task.auto) return send(res, 400, { error: 'Auto tasks are credited automatically to users. Use Settle day instead.' });
   await sb.from('decision_tasks').update({ closes_at: new Date().toISOString() }).eq('id', task.id);
   const { data: decs } = await sb.from('decisions').select('id,user_id,answer,confidence').eq('task_id', task.id);
   if (!decs || !decs.length) return send(res, 200, { paid: 0, note: 'no decisions' });
@@ -372,7 +479,7 @@ R['GET admin/history'] = async (req, res) => {
   const [d, w] = await Promise.all([sb.from('deposit_requests').select('*').neq('status', 'pending').order('created_at', { ascending: false }).limit(50), sb.from('withdrawal_requests').select('*').neq('status', 'pending').order('created_at', { ascending: false }).limit(50)]);
   return send(res, 200, { deposits: d.data || [], withdrawals: w.data || [] });
 };
-R['POST admin/run-bots'] = async (req, res) => { const n = await runBotAll(); audit(actorOf(req), 'bots.run', { decisions: n }); return send(res, 200, { ok: true, decisions: n }); };
+R['POST admin/run-bots'] = async (req, res) => { const r = await settleAll(); audit(actorOf(req), 'bots.run', r); return send(res, 200, Object.assign({ ok: true, decisions: r.bot_decisions }, r)); };
 
 // ---------- Lock an existing package ----------
 R['POST lock'] = async (req, res, b) => {
@@ -430,18 +537,8 @@ R['POST auth/reset'] = async (req, res, b) => {
   return send(res, 200, { ok: true, emailed, slip: { name: usr.name, email, ref_code: usr.ref_code, date: when } });
 };
 
-R['POST admin/close-auto'] = async (req, res, b) => {
-  const day = String(b.day || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return send(res, 400, { error: 'day must be YYYY-MM-DD' });
-  if (day >= todayUTC()) return send(res, 400, { error: 'Only finished days can be closed' });
-  const { data: ts } = await sb.from('decision_tasks').select('id').eq('auto', true).eq('day', day);
-  let paid = 0, bonuses = 0, scored = 0, stopped = null;
-  for (const t of ts || []) {
-    let out = null; const fake = { status() { return this; }, json(j) { out = j; return this; } };
-    await R['POST admin/close'](req, fake, { task_id: t.id });
-    if (out) { paid += out.rewards_paid || 0; bonuses += out.referral_bonuses_paid || 0; scored += out.decisions_scored || 0; if (out.stopped) { stopped = out.stopped; break; } }
-  }
-  audit(actorOf(req), 'tasks.close_auto', { day, paid, bonuses, scored });
-  return send(res, 200, { day, tasks: (ts || []).length, decisions_scored: scored, rewards_paid: +paid.toFixed(6), referral_bonuses_paid: +bonuses.toFixed(6), stopped });
+R['POST admin/close-auto'] = async (req, res) => {
+  const r = await settleAll(); audit(actorOf(req), 'income.settle_all', r); return send(res, 200, r);
 };
 
 module.exports = async (req, res) => {
