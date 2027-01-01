@@ -593,10 +593,25 @@ R['POST admin/client-invoice'] = async (req, res, b) => {
     return send(res, 200, { ok: true, payment_id: row.id, invoice_url: inv.invoice_url });
   } catch (e) { await sb.from('client_payments').delete().eq('id', row.id); return send(res, 502, { error: 'Could not create the payment link' }); }
 };
+async function simOn() { const { data } = await sb.from('app_settings').select('value').eq('key', 'simulation_mode').maybeSingle(); return !!data && String(data.value) === 'on'; }
+// TEST ONLY: records a verified client payment without a real gateway. Works only while the admin has switched Simulation mode ON.
+R['POST admin/simulate-payment'] = async (req, res, b) => {
+  if (!(await simOn())) return send(res, 403, { error: 'Simulation mode is OFF. Turn it on in Revenue & Payouts first.' });
+  const amount = Number(b.amount); if (!(amount > 0) || amount > 1000000) return send(res, 400, { error: 'Enter a valid amount' });
+  let cid = b.client_id;
+  if (!cid) {
+    const { data: ex } = await sb.from('clients').select('id').eq('contract_ref', 'SIMULATED-TEST').maybeSingle();
+    if (ex) cid = ex.id; else { const { data: nc, error } = await sb.from('clients').insert({ name: 'Simulated Client (TEST)', contract_ref: 'SIMULATED-TEST' }).select('id').single(); if (error) return send(res, 400, { error: error.message }); cid = nc.id; }
+  }
+  const { data: row, error } = await sb.from('client_payments').insert({ client_id: cid, amount, bank_ref: 'SIMULATED-TEST', verified: true, simulated: true, received_at: new Date().toISOString() }).select('id').single();
+  if (error) return send(res, 400, { error: error.message });
+  audit(actorOf(req), 'client_payment.simulated', { id: row.id, amount, client: cid });
+  return send(res, 200, { ok: true, payment_id: row.id, simulated: true });
+};
 R['GET admin/revenue'] = async (req, res) => {
   const [pos, { data: cps }, { data: cyc }, { data: usr }, { data: cl }, { data: led }] = await Promise.all([
     payoutPosition(),
-    sb.from('client_payments').select('id,client_id,amount,verified,np_status,invoice_url,bank_ref,received_at').order('received_at', { ascending: false }).limit(50),
+    sb.from('client_payments').select('id,client_id,amount,verified,simulated,np_status,invoice_url,bank_ref,received_at').order('received_at', { ascending: false }).limit(50),
     sb.from('cycles').select('user_id,principal').eq('status', 'active').limit(20000),
     sb.from('users').select('id,auto_bot').limit(50000), sb.from('clients').select('id,name,contract_ref'),
     sb.from('ledger').select('kind,amount,created_at').in('kind', ['decision_reward', 'referral_bonus']).gte('created_at', dayStart().toISOString())]);
@@ -607,7 +622,7 @@ R['GET admin/revenue'] = async (req, res) => {
   const paidToday = (led || []).reduce((a, r) => a + Number(r.amount), 0);
   return send(res, 200, { revenue: pos.revenue, paid: pos.paid, share: pos.share, available: pos.available,
     need_min_per_day: r6(needLo), need_max_per_day: r6(needHi * bonusMax), paid_today: r6(paidToday),
-    days_of_cover: needHi > 0 ? r6(pos.available / (needHi * bonusMax)) : null, clients: cl || [], payments: cps || [], active_packages: (cyc || []).length });
+    days_of_cover: needHi > 0 ? r6(pos.available / (needHi * bonusMax)) : null, clients: cl || [], payments: cps || [], simulation: await simOn(), simulated_total: r6((cps || []).filter(x => x.simulated && x.verified).reduce((a, x) => a + Number(x.amount), 0)), active_packages: (cyc || []).length });
 };
 
 R['POST lock'] = async (req, res, b) => {
