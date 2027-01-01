@@ -3008,6 +3008,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     const act = $id('abot-active-section'), pur = $id('abot-purchase-section'), tz = $id('abot-teaser-sub');
     if (act) act.style.display = b.owned ? '' : 'none'; if (pur) pur.style.display = b.owned ? 'none' : '';
     if (tz) tz.textContent = b.owned ? (b.enabled ? 'Bot is LIVE · ' + b.today + ' decisions today' : 'Bot is paused') : 'AI submits tasks for you · Earn automatically · Never miss a day';
+    const dot = $id('abot-nav-dot'); if (dot) { dot.textContent = b.owned ? (b.enabled ? 'LIVE' : 'OFF') : 'NEW'; dot.style.background = b.owned && b.enabled ? 'var(--green, #10b981)' : b.owned ? '#64748b' : 'var(--amber)'; dot.style.color = b.owned ? '#fff' : '#1a0f00'; }
     if (!b.owned) return;
     const lim = (me && me.daily_limit) || 0;
     setTxt('abot-decisions-done', String(b.today)); setTxt('abot-decisions-sub', 'of ' + lim + ' today');
@@ -3238,7 +3239,9 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     botBusy = false;
   }
   const _tg4 = window.toggleAutoBot; window.toggleAutoBot = async function (on) { await _tg4(on); if (on) botLive(); else { botStop(); botLogAdd('⏸ Bot paused'); } };
-  const _rs4 = window.resetBotUI; window.resetBotUI = function () { try { _rs4(); } catch (e) {} drawBotLog(); if (todayI) setToday(todayI); };
+  const _rs4 = window.resetBotUI; window.resetBotUI = function () { try { _rs4(); } catch (e) {} try { if (me && me.bot && me.bot.owned) renderBot(); } catch (e) {} drawBotLog(); if (todayI) setToday(todayI); };
+  // Always show the right bot screen (owned => live view, else purchase) whenever the page is opened
+  const _sp4 = window.switchPage; window.switchPage = function (p) { const r = _sp4.apply(this, arguments); if (p === 'autobot') { try { renderBot(); } catch (e) {} } return r; };
   const _lo4 = window.logout; window.logout = function () { botStop(); botLog = []; todayI = null; _lo4(); };
   const _rb4 = renderBot; renderBot = function () { _rb4(); drawBotLog(); if (todayI) setToday(todayI); };
   const _uai4 = window.updateAmtInfo; window.updateAmtInfo = function (a) { _uai4(a); const e = $id('sel-est-daily'); if (e) e.textContent = 'Up to ' + money(a * 0.005) + '/day · with Bot up to ' + money(a * 0.01) + '/day (varies with accuracy)'; };
