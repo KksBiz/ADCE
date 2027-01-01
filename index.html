@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>ADCE – AI Decision Crowdsourcing Engine</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0B1020">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
@@ -3305,6 +3310,108 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   // ── Boot: restore session ──
   if (tok()) { $id('auth-screen').style.display = 'none'; currentUser = 'live'; window.loadUser(); }
   else { $id('auth-screen').style.display = 'flex'; }
+})();
+
+// ═══ PHONE NOTIFICATIONS (Web Push, free) ═══
+(function pushUI() {
+  const $ = id => document.getElementById(id);
+  const api = (m, p, b) => window.adceApi(m, p, b);
+  const tok = () => { try { return localStorage.getItem('adce_token') || ''; } catch (e) { return ''; } };
+  const FLAG = 'adce_push_on';
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const inTelegram = !!(window.Telegram && Telegram.WebApp && Telegram.WebApp.initData);
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = (s + p).replace(/-/g, '+').replace(/_/g, '/'), raw = atob(r); return Uint8Array.from(raw, c => c.charCodeAt(0)); };
+  const toast = m => { try { showToast(m); } catch (e) {} };
+  const prefsFromUI = () => { const o = {}; ['reminders', 'earnings', 'team', 'promos'].forEach(k => { const e = $('nt-' + k); if (e) o[k] = !!e.checked; }); return o; };
+  const setFlag = v => { try { v ? localStorage.setItem(FLAG, '1') : localStorage.removeItem(FLAG); } catch (e) {} };
+  const hasFlag = () => { try { return localStorage.getItem(FLAG) === '1'; } catch (e) { return false; } };
+
+  let attachedTok = '';
+  async function reg() { const r = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; return r; }
+  async function curSub_() { if (!supported) return null; try { const r = await navigator.serviceWorker.getRegistration('/'); return r ? await r.pushManager.getSubscription() : null; } catch (e) { return null; } }
+
+  async function subscribe(prompt) {
+    if (Notification.permission === 'denied') throw new Error('Notifications are blocked for this site. Allow them in your browser settings, then try again.');
+    if (Notification.permission !== 'granted') { if (!prompt) return false; const p = await Notification.requestPermission(); if (p !== 'granted') throw new Error('Permission was not given.'); }
+    const r = await reg(); const { key } = await api('GET', 'push/key');
+    let sub = await r.pushManager.getSubscription();
+    if (sub) { try { const cur = new Uint8Array(sub.options.applicationServerKey || []); const want = b64(key); if (cur.length !== want.length || cur.some((v, i) => v !== want[i])) { await sub.unsubscribe(); sub = null; } } catch (e) {} }
+    if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+    await api('POST', 'push/subscribe', { subscription: sub.toJSON(), prefs: prefsFromUI(), silent: !prompt });
+    setFlag(true); attachedTok = tok(); return true;
+  }
+  async function unsubscribe() {
+    const sub = await curSub(); const ep = sub && sub.endpoint;
+    try { await api('POST', 'push/unsubscribe', ep ? { endpoint: ep } : {}); } catch (e) {}
+    if (sub) { try { await sub.unsubscribe(); } catch (e) {} }
+    setFlag(false);
+  }
+
+  function build() {
+    const pg = $('pg-notifs'); if (!pg || $('pn-card')) return;
+    const box = pg.firstElementChild; if (!box) return;
+    const d = document.createElement('div'); d.className = 'card'; d.id = 'pn-card';
+    d.innerHTML = '<div class="row"><span>Phone notifications</span><b id="pn-state">Checking…</b></div>'
+      + '<div class="c-sub" id="pn-note" style="margin:8px 0 10px"></div>'
+      + '<button class="big-btn" id="pn-btn" style="margin-top:0">Turn on</button>'
+      + '<button class="big-btn" id="pn-test" style="margin-top:8px;display:none;background:rgba(59,130,246,.14);color:var(--blue,#3b82f6);box-shadow:none">Send test notification</button>';
+    const hdr = box.querySelector('.sub-hdr'); hdr ? hdr.after(d) : box.prepend(d);
+    $('pn-btn').onclick = onBtn; $('pn-test').onclick = async () => { try { await api('POST', 'push/test'); toast('Test sent. Check your notifications.'); } catch (e) { toast('⚠️ ' + e.message); } };
+  }
+  async function refresh() {
+    build(); const st = $('pn-state'), nt = $('pn-note'), bt = $('pn-btn'), ts = $('pn-test'); if (!st) return;
+    bt.disabled = false; ts.style.display = 'none';
+    if (inTelegram) { st.textContent = 'Not available here'; nt.textContent = 'Phone alerts work in your browser, not inside Telegram. Open ADCE in Chrome or Safari, log in, and turn them on there.'; bt.textContent = 'Open in browser'; bt.dataset.m = 'open'; return; }
+    if (!supported) { st.textContent = 'Not supported'; nt.textContent = isIOS && !standalone ? 'On iPhone: tap Share, choose Add to Home Screen, then open ADCE from your Home Screen and come back here.' : 'This browser does not support notifications. Try the latest Chrome, Edge, Firefox or Safari.'; bt.textContent = 'Turn on'; bt.disabled = true; return; }
+    if (isIOS && !standalone) { st.textContent = 'Add to Home Screen'; nt.textContent = 'On iPhone, notifications work after you tap Share, then Add to Home Screen, and open ADCE from the Home Screen icon.'; bt.textContent = 'Turn on'; bt.disabled = true; return; }
+    if (Notification.permission === 'denied') { st.textContent = 'Blocked'; nt.textContent = 'You blocked notifications for this site. Allow them in your browser or phone settings, then reopen this page.'; bt.textContent = 'Turn on'; bt.disabled = true; return; }
+    const sub = await curSub(); let on = false;
+    if (sub && tok()) { try { const s = await api('GET', 'push/status?endpoint=' + encodeURIComponent(sub.endpoint)); on = !!s.subscribed; if (on) ['reminders', 'earnings', 'team', 'promos'].forEach(k => { const e = $('nt-' + k); if (e && s.prefs) e.checked = !!s.prefs[k]; }); } catch (e) {} }
+    if (on) { st.textContent = 'On'; st.style.color = 'var(--green,#10b981)'; nt.textContent = 'This device gets alerts for the types you choose below. Press Save after changing them.'; bt.textContent = 'Turn off'; bt.dataset.m = 'off'; ts.style.display = 'block'; }
+    else { st.textContent = 'Off'; st.style.color = ''; nt.textContent = 'Get a phone alert when income, deposits or withdrawals change, even when ADCE is closed. You can turn it off any time.'; bt.textContent = 'Turn on'; bt.dataset.m = 'on'; }
+  }
+  async function onBtn() {
+    const bt = $('pn-btn'); const m = bt.dataset.m; if (m === 'open') { try { Telegram.WebApp.openLink(location.origin); } catch (e) { window.open(location.origin, '_blank'); } return; }
+    bt.disabled = true;
+    try { if (m === 'off') { await unsubscribe(); toast('Phone notifications are off.'); } else { await subscribe(true); toast('✅ Phone notifications are on.'); } }
+    catch (e) { toast('⚠️ ' + e.message); }
+    await refresh();
+  }
+
+  // keep the server in step with the category switches
+  const _save = window.saveNotifs;
+  window.saveNotifs = async function () {
+    try { _save && _save(); } catch (e) {}
+    const sub = await curSub(); if (sub && tok()) { try { await api('POST', 'push/prefs', { prefs: prefsFromUI() }); } catch (e) {} }
+  };
+  const _fill = window.fillSubPage;
+  window.fillSubPage = function (p) { try { _fill && _fill(p); } catch (e) {} if (p === 'notifs') refresh(); };
+
+  // logging out stops alerts on this device for this account (the browser permission stays)
+  let knownEp = '';
+  async function curSub() { const s = await curSub_(); knownEp = s ? s.endpoint : ''; return s; }
+  const _lo = window.logout;
+  window.logout = function () {
+    const t = tok(); attachedTok = '';
+    if (t && knownEp) { try { fetch('/api/push/unsubscribe', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ endpoint: knownEp }) }).catch(() => {}); } catch (e) {} }
+    return _lo && _lo.apply(this, arguments);
+  };
+  if (supported) curSub();
+
+  // after a login, quietly re-attach this device if the member had turned alerts on before
+  setInterval(async () => {
+    const t = tok(); if (!t || t === attachedTok) return;
+    attachedTok = t;   // one attempt per login (no retry loop)
+    if (supported && !inTelegram && hasFlag() && Notification.permission === 'granted') { try { await subscribe(false); } catch (e) {} }
+  }, 3000);
+
+  // open the right page when a notification is tapped
+  const openUrl = u => { try { const p = new URL(u, location.origin).searchParams.get('p'); if (p && $('pg-' + p) && tok()) switchPage(p); } catch (e) {} };
+  if (supported) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'adce-open') openUrl(e.data.url); });
+  try { const p = new URLSearchParams(location.search).get('p'); if (p) { let n = 0; const t = setInterval(() => { if (tok() && $('pg-' + p)) { clearInterval(t); switchPage(p); history.replaceState(null, '', '/'); } else if (++n > 25) clearInterval(t); }, 400); } } catch (e) {}
+  if (supported && !inTelegram) reg().catch(() => {});
 })();
 </script>
 </body>

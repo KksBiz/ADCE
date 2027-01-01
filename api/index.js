@@ -110,7 +110,7 @@ async function payUplines(uid, reward) {
     if (!ac || !ac.length) continue;
     const bonus = r6(reward * l.pct / 100); if (bonus <= 0) continue;
     const { error } = await sb.from('ledger').insert({ user_id: a.ancestor, kind: 'referral_bonus', amount: bonus, ref_id: uid, note: 'team:' + uid.slice(0, 8) });
-    if (!error) sum += bonus;
+    if (!error) { sum += bonus; push.ledger(a.ancestor, 'referral_bonus', bonus); }
   }
   return sum;
 }
@@ -147,6 +147,7 @@ async function settleUser(uid, force, pre) {
     if (error) { if (/not funded/.test(error.message)) { blocked = true; break; } continue; }
     paid += amt; await payUplines(uid, amt);
   }
+  if (paid > 0) push.ledger(uid, 'decision_reward', paid);
   if (blocked) return { settled: 0, pending: d.total, state: 'unfunded' };
   const part = Math.min(100, Math.round(100 * d.pending.length / Math.max(1, d.N)));
   const share = d.pending.length ? r6(paid / d.pending.length) : 0;
@@ -423,7 +424,7 @@ R['POST admin/client'] = async (req, res, b) => { audit(actorOf(req), 'client.cr
 R['POST admin/payment'] = async (req, res, b) => { audit(actorOf(req), 'payment.record', { key: b.key, id: b.task_id || b.payment_id || b.client_id, amount: b.amount }); const { data, error } = await sb.from('client_payments').insert({ client_id: b.client_id, amount: b.amount, bank_ref: b.bank_ref }).select().single(); return error ? send(res, 400, { error: error.message }) : send(res, 200, data); };
 R['POST admin/verify'] = async (req, res, b) => { audit(actorOf(req), 'payment.verify', { key: b.key, id: b.task_id || b.payment_id || b.client_id, amount: b.amount }); const { error } = await sb.from('client_payments').update({ verified: true }).eq('id', b.payment_id); return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true }); };
 R['POST admin/deposit'] = async (req, res, b) => { const { error } = await sb.from('ledger').insert({ user_id: b.user_id, kind: 'deposit', amount: Number(b.amount), note: b.tx_ref }); return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true }); };
-R['POST admin/task'] = async (req, res, b) => { const { data, error } = await sb.from('decision_tasks').insert({ client_id: b.client_id, question: b.question, options: b.options, value_per_decision: b.value_per_decision, closes_at: b.closes_at || null }).select().single(); if (!error) { audit(actorOf(req), 'task.publish', { id: data.id }); await runBotAll(); }
+R['POST admin/task'] = async (req, res, b) => { const { data, error } = await sb.from('decision_tasks').insert({ client_id: b.client_id, question: b.question, options: b.options, value_per_decision: b.value_per_decision, closes_at: b.closes_at || null }).select().single(); if (!error) { audit(actorOf(req), 'task.publish', { id: data.id }); push.broadcast('reminders', { title: 'New decision task', body: 'A new decision is waiting for you. Submit it to keep your daily progress.', tag: 'task', url: '/?p=decisions' }); await runBotAll(); }
   return error ? send(res, 400, { error: error.message }) : send(res, 200, data); };
 
 R['GET admin/requests'] = async (req, res) => {
@@ -436,6 +437,7 @@ R['POST admin/approve-deposit'] = async (req, res, b) => {
   const { error } = await sb.from('ledger').insert({ user_id: r.user_id, kind: 'deposit', amount: r.amount, note: r.tx_hash });
   if (error) return send(res, 400, { error: error.message });
   await sb.from('deposit_requests').update({ status: 'approved', reviewed_at: new Date().toISOString() }).eq('id', r.id);
+  push.ledger(r.user_id, 'deposit', r.amount);
   audit(actorOf(req), 'deposit.approve', { id: r.id, amount: r.amount, user: r.user_id });
   return send(res, 200, { ok: true });
 };
@@ -470,7 +472,7 @@ R['POST admin/close'] = async (req, res, b) => { audit(actorOf(req), 'task.close
     }
     await sb.from('decision_scores').insert({ decision_id: d.id, accuracy, participation: 100, reward }); scored++;
     if (reward > 0) {
-      paid += reward;
+      paid += reward; push.ledger(d.user_id, 'decision_reward', reward);
       const { data: anc } = await sb.from('referral_tree').select('ancestor,level').eq('descendant', d.user_id);
       for (const a of anc || []) {
         const l = (lv || []).find(x => x.level === a.level); if (!l) continue;
@@ -478,7 +480,7 @@ R['POST admin/close'] = async (req, res, b) => { audit(actorOf(req), 'task.close
         if (!ac || !ac.length) continue;                       // inactive upline = zero income
         const bonus = +(reward * l.pct / 100).toFixed(6); if (bonus <= 0) continue;
         const { error: be } = await sb.from('ledger').insert({ user_id: a.ancestor, kind: 'referral_bonus', amount: bonus, ref_id: d.id });
-        if (!be) bonuses += bonus;
+        if (!be) { bonuses += bonus; push.ledger(a.ancestor, 'referral_bonus', bonus); }
       }
     }
   }
@@ -605,6 +607,7 @@ R['POST gateway/nowpayments'] = async (req, res, b) => {
     if (claimed && claimed.length) {
       const { error } = await sb.from('ledger').insert({ user_id: row.user_id, kind: 'deposit', amount: row.amount, note: 'np:' + row.id });
       if (error) { await sb.from('gateway_payments').update({ credited: false }).eq('id', row.id); return send(res, 500, { error: 'credit failed' }); }
+      push.ledger(row.user_id, 'deposit', row.amount);
       audit('gateway', 'deposit.credited', { order: row.id, amount: row.amount, user: String(row.user_id).slice(0, 8) });
     }
   }
@@ -720,7 +723,8 @@ R['POST admin/close-auto'] = async (req, res) => {
   const r = await settleAll(); audit(actorOf(req), 'income.settle_all', r); return send(res, 200, r);
 };
 
-const adminApi = require('../lib/admin-routes.js')(R, { sb, anon, send, audit, actorOf, payoutPosition, settleAll, hashPw, safeEq, adminTok, authed, dropStatus, dropMaintenance, RATE, NP_BASE });
+const push = require('../lib/push.js')(R, { sb, send, authed, audit, actorOf });
+const adminApi = require('../lib/admin-routes.js')(R, { push, sb, anon, send, audit, actorOf, payoutPosition, settleAll, hashPw, safeEq, adminTok, authed, dropStatus, dropMaintenance, RATE, NP_BASE });
 
 module.exports = async (req, res) => {
   try {
@@ -731,6 +735,8 @@ module.exports = async (req, res) => {
     else if (!route.startsWith('auth/admin') && !['health', 'config', 'cron/daily', 'gateway/nowpayments'].includes(route)) {
       const m = await maintenance(); if (m.on) return send(res, 503, { error: m.msg || 'ADCE is under maintenance. Please try again shortly.' });
     }
-    return await h(req, res, req.body && typeof req.body === 'object' ? req.body : {});
-  } catch (e) { return send(res, 500, { error: e.message }); }
+    const out = await h(req, res, req.body && typeof req.body === 'object' ? req.body : {});
+    await push.flush();   // queued phone notifications go out before the function freezes
+    return out;
+  } catch (e) { try { await push.flush(); } catch (x) {} return send(res, 500, { error: e.message }); }
 };
