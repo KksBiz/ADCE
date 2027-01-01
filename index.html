@@ -2703,8 +2703,8 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
 
   // ── Load everything for the logged-in user ──
   async function refreshLive() {
-    me = await api('GET', 'me');
-    const [hist, team] = await Promise.all([api('GET', 'history').catch(() => ({ ledger: [], deposits: [], withdrawals: [] })), api('GET', 'team').catch(() => ({ levels: {}, earned: 0 }))]);
+    let hist, team; [me, hist, team] = await Promise.all([api('GET', 'me'), api('GET', 'history').catch(() => ({ ledger: [], deposits: [], withdrawals: [] })), api('GET', 'team').catch(() => ({ levels: {}, earned: 0 }))]);
+    window.__hist = hist; window.__team = team;
     const act = (me.cycles || []).find(c => c.status === 'active');
     const keepExtra = state.extra, keepAmt = state.selectedAmt, keepLock = state.activeLock;
     Object.assign(state, freshState());
@@ -2730,7 +2730,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   }
   async function loadTasks() { try { liveTasks = (await api('GET', 'tasks')).tasks || []; } catch (e) { liveTasks = []; } }
   window.loadUser = async function () {
-    try { await refreshLive(); await loadTasks(); } catch (e) { if (e.status === 401) { setTok(''); $id('auth-screen').style.display = 'flex'; return; } showToast('⚠️ ' + e.message); return; }
+    try { await Promise.all([refreshLive(), loadTasks()]); } catch (e) { if (e.status === 401) { setTok(''); $id('auth-screen').style.display = 'flex'; return; } showToast('⚠️ ' + e.message); return; }
     currentQ = 0; state.currentPage = 'home';
     const u = me.user, ini = ((u.name || 'U').split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'U').toUpperCase();
     setTxt('user-avatar', ini); document.querySelector('.profile-avatar').textContent = ini;
@@ -2925,7 +2925,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   const _rl = refreshLive;   // keep a handle; wrap to capture history/team
   refreshLive = async function () {
     await _rl();
-    try { const [h, t] = await Promise.all([api('GET', 'history'), api('GET', 'team')]); H = Object.assign({ deposits: [], withdrawals: [], packages: [] }, h); T = Object.assign({ levels: {}, direct: [], total: 0, earned: 0 }, t); } catch (e) {}
+    try { const h = window.__hist, t = window.__team; H = Object.assign({ deposits: [], withdrawals: [], packages: [] }, h); T = Object.assign({ levels: {}, direct: [], total: 0, earned: 0 }, t); } catch (e) {}
   };
 
   // ── Account status (Inactive until a package is activated) ──

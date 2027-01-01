@@ -10,5 +10,8 @@
    "path": "/api/cron/daily",
    "schedule": "50 23 * * *"
   }
+ ],
+ "regions": [
+  "bom1"
  ]
 }
