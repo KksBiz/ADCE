@@ -181,7 +181,7 @@ create table cycles (
   principal numeric(18,6) not null check (principal between 5 and 5000),
   cap numeric(18,6) generated always as (principal * 2) stored,
   earned numeric(18,6) not null default 0,
-  lock_days int check (lock_days in (7,15,30,60)),          -- null = no lock
+  lock_days int check (lock_days in (7,15,30,60,120,240,365)),          -- null = no lock
   lock_bonus_pct numeric not null default 0,
   lock_until timestamptz,
   status text not null default 'active' check (status in ('active','complete')),

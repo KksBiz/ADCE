@@ -901,9 +901,11 @@ textarea.auth-in{min-height:90px;resize:vertical}
             <div class="amt-chip sel" onclick="selectAmt(this,250)">$250</div>
             <div class="amt-chip" onclick="selectAmt(this,500)">$500</div>
           </div>
-          <div class="two-col" style="margin-top:8px;">
+          <div class="two-col" style="margin-top:8px;grid-template-columns:repeat(4,1fr);">
             <div class="amt-chip" onclick="selectAmt(this,1000)">$1,000</div>
             <div class="amt-chip" onclick="selectAmt(this,2500)">$2,500</div>
+            <div class="amt-chip" onclick="selectAmt(this,3500)">$3,500</div>
+            <div class="amt-chip" onclick="selectAmt(this,5000)">$5,000</div>
           </div>
           <div class="inp-wrap">
             <span class="inp-pre">$</span>
@@ -914,7 +916,6 @@ textarea.auth-in{min-height:90px;resize:vertical}
             <div class="info-row">Selected: <span class="b" id="sel-amt">$250</span></div>
             <div class="info-row">2× Cap (max earn): <span class="g" id="sel-cap">$500</span></div>
             <div class="info-row">Daily Decisions: <span class="a" id="sel-tasks">20 decisions/day</span></div>
-            <div class="info-row">Est. Daily Earn: <span style="color:var(--cyan);font-weight:600;font-family:var(--mono)" id="sel-est-daily">~$2.80/day avg</span></div>
             <div class="info-row">Lock Bonus: <span id="sel-lock-bonus" style="color:var(--muted)">Not selected</span></div>
           </div>
         </div>
@@ -1332,6 +1333,10 @@ textarea.auth-in{min-height:90px;resize:vertical}
                 <span class="abot-feat-icon">🔒</span>
                 <span class="abot-feat-text">Works with lock bonus</span>
               </div>
+              <div class="abot-feat">
+                <span class="abot-feat-icon">🔥</span>
+                <span class="abot-feat-text">Keeps your streak alive</span>
+              </div>
             </div>
 
             <div class="abot-buy-row">
@@ -1625,9 +1630,9 @@ const teamData = [
   { l:5, m:4,  pct:2,   e:0, c:'#F59E0B' },
   { l:6, m:4,  pct:1,   e:0, c:'#EC4899' },
   { l:7, m:3,  pct:1,   e:0, c:'#EF4444' },
-  { l:8, m:2,  pct:1,   e:0, c:'#6B7FA8' },
-  { l:9, m:1,  pct:1,   e:0, c:'#6B7FA8' },
-  { l:10,m:0,  pct:1,   e:0, c:'#3D4F6A' },
+  { l:8, m:2,  pct:1,   e:0, c:'#14B8A6' },
+  { l:9, m:1,  pct:1,   e:0, c:'#84CC16' },
+  { l:10,m:0,  pct:1,   e:0, c:'#F97316' },
 ];
 // Simulate each member earning avg $8/day; calc team income dynamically
 teamData.forEach(t => {
@@ -3146,7 +3151,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       wrap.parentNode.insertBefore(st, wrap);
       const note = document.createElement('div'); note.id = 'rc-note'; note.style.cssText = 'font-size:12px;margin-top:10px;line-height:1.6'; wrap.parentNode.appendChild(note);
       const conf = pg.querySelector('button.big-btn[onclick="doTopUp()"]');
-      if (conf) { conf.textContent = 'Activate Cycle →'; const dep = document.createElement('button'); dep.className = 'big-btn'; dep.id = 'rc-dep'; dep.style.cssText = 'background:var(--card2);box-shadow:none;color:var(--text);margin-bottom:0'; dep.textContent = '💰 Deposit Funds'; dep.onclick = () => depositModal(); conf.parentNode.insertBefore(dep, conf); }
+      if (conf) { conf.textContent = 'Activate Cycle →'; const dep = document.createElement('button'); dep.className = 'big-btn'; dep.id = 'rc-dep'; dep.style.cssText = 'background:linear-gradient(135deg,#10B981,#06B6D4);box-shadow:0 8px 24px rgba(16,185,129,.28);color:#fff;margin-bottom:10px'; dep.textContent = '💰 Deposit Funds →'; dep.onclick = () => depositModal(); conf.parentNode.insertBefore(dep, conf); }
     }
     const a = Number(state.selectedAmt) || 25; setTxt('amt-big', '$' + a.toLocaleString());
     const ci = $id('custom-inp'); if (ci && document.activeElement !== ci && Number(ci.value) !== a) ci.value = a;
@@ -3592,8 +3597,8 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   const pts = n => String(Math.round(Number(n || 0) * 10) / 10);
   const num = n => String(Math.round(Number(n) * 100) / 100);
   const kfmt = n => n >= 1000 ? (n / 1000) + 'k' : String(n);
-  const FALLBACK = { tiers: [{ min: 5, decisions: 5 }, { min: 50, decisions: 10 }, { min: 250, decisions: 20 }, { min: 1000, decisions: 40 }, { min: 3000, decisions: 60 }],
-    levels: new Array(10).fill(0).map((x, i) => ({ level: i + 1 })), locks: [{ days: 7, pct: 5 }, { days: 15, pct: 12.5 }, { days: 30, pct: 20 }, { days: 60, pct: 27.5 }, { days: 120, pct: 35 }, { days: 240, pct: 42.5 }, { days: 365, pct: 50 }],
+  const FALLBACK = { tiers: [{ min: 5, decisions: 5, rank: 'Starter' }, { min: 50, decisions: 10, rank: 'Basic' }, { min: 250, decisions: 20, rank: 'Growth' }, { min: 1000, decisions: 40, rank: 'Pro' }, { min: 3000, decisions: 60, rank: 'Elite' }],
+    levels: [10, 6, 4, 3, 2, 1, 1, 1, 1, 1].map((p, i) => ({ level: i + 1, pct: p })), locks: [{ days: 7, pct: 5 }, { days: 15, pct: 12.5 }, { days: 30, pct: 20 }, { days: 60, pct: 27.5 }, { days: 120, pct: 35 }, { days: 240, pct: 42.5 }, { days: 365, pct: 50 }],
     activation: { on: false, pct: 5, max: 250 }, pool: { on: true, pct: 4, min_days: 3, cap_pct: 10 } };
   const css = `
 .pl-hero h2{font-size:22px;font-weight:700;letter-spacing:-.6px;line-height:1.2;margin:10px 0 8px;position:relative}
@@ -3607,7 +3612,13 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
 .pl-dots{display:flex;gap:7px;margin:12px 0 4px}
 .pl-dots i{flex:1;height:8px;border-radius:5px;background:rgba(255,255,255,.07)}
 .pl-dots i.on{background:linear-gradient(90deg,var(--cyan),var(--blue));box-shadow:0 0 8px rgba(6,182,212,.5)}
-.pl-tiers{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.pl-tiers{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}
+.pl-tier{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:62px;padding:8px 2px;border-radius:14px;background:var(--card2,rgba(255,255,255,.05));border:1.5px solid var(--border);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .12s,border-color .15s,background .15s}
+.pl-tier b{font-family:var(--mono);font-size:17px;font-weight:700;color:var(--text)}
+.pl-tier span{font-size:10.5px;color:var(--muted);font-weight:600}
+.pl-tier:active{transform:scale(.96)}
+.pl-tier.sel{border-color:var(--blue);background:rgba(59,130,246,.16);box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+.pl-tier.sel b{color:var(--blue)}.pl-tier.sel span{color:var(--text2)}
 .pl-out{font-size:13px;color:var(--text2);line-height:1.55}.pl-out b{color:var(--green);font-family:var(--mono);font-size:22px;letter-spacing:-.5px}
 .pl-fine{font-size:10.5px;line-height:1.6;color:var(--dim);text-align:center;padding:0 6px 4px}
 .bn-top .c-val{font-size:32px}
@@ -3616,14 +3627,29 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
 .bn-row .nm{flex:1;min-width:0;font-size:14px;font-weight:600}
 .bn-row .nm span{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px}
 .bn-card{cursor:pointer}
+
+.pl-row{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--border)}
+.pl-row:first-of-type{border-top:0}
+.pl-rk{min-width:74px;text-align:center;font-size:12px;font-weight:700;padding:6px 8px;border-radius:9px}
+.pl-mid{flex:1;min-width:0;font-size:13px;color:var(--text2)}.pl-mid b{color:var(--text);font-family:var(--mono)}
+.pl-end{font-family:var(--mono);font-weight:700;font-size:14px}
+.pl-bar{height:6px;border-radius:4px;background:rgba(255,255,255,.07);margin-top:6px;overflow:hidden}.pl-bar i{display:block;height:100%;border-radius:4px}
+.pl-tbl{display:grid;grid-template-columns:1.1fr 1.4fr 1fr}
+.pl-th{font-size:11px;font-weight:700;color:var(--muted);padding:6px 4px 9px;border-bottom:1px solid var(--border2,rgba(255,255,255,.14))}
+.pl-td{font-size:13.5px;padding:12px 4px;border-bottom:1px solid var(--border);color:var(--text)}
+.pl-locks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.pl-lk{padding:10px 12px;border-radius:12px;background:rgba(139,92,246,.09);border:1px solid rgba(139,92,246,.25);font-size:12px;color:var(--text2)}
+.pl-lk b{display:block;font-family:var(--mono);font-size:16px;color:var(--purple);margin-top:2px}
+.pl-lk.wide{grid-column:span 2}
 #plan-root,#bonuses-root{display:flex;flex-direction:column;gap:14px}`;
 
+  const RKC = ['#38BDF8', '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B'];
   function planHtml(d) {
     const T = (d.tiers && d.tiers.length ? d.tiers : FALLBACK.tiers), L = d.levels && d.levels.length || 10, K = d.locks && d.locks.length ? d.locks : FALLBACK.locks;
     const maxLock = Math.max.apply(null, K.map(x => x.pct)), minLock = Math.min.apply(null, K.map(x => x.days)), maxLockD = Math.max.apply(null, K.map(x => x.days));
     const A = d.activation || FALLBACK.activation, P = d.pool || FALLBACK.pool;
     const feat = (ic, bg, t, p, chip) => '<div class="card"><div class="pl-feat"><div class="menu-icon" style="background:' + bg + '">' + ic + '</div><div style="min-width:0"><b>' + t + (chip || '') + '</b><p>' + p + '</p></div></div></div>';
-    const tiers = T.map((t, i) => '<div class="amt-chip' + (i === 2 ? ' sel' : '') + '" data-pl-tier="' + i + '">$' + kfmt(t.min) + '</div>').join('');
+    const tiers = T.map((t, i) => '<div class="pl-tier' + (i === 2 ? ' sel' : '') + '" data-pl-tier="' + i + '"><b>$' + kfmt(t.min) + '</b><span>' + (t.rank || ['Starter', 'Basic', 'Growth', 'Pro', 'Elite'][i] || '') + '</span></div>').join('');
     return '<div class="wallet-hero pl-hero"><div class="wh-orb1"></div><div class="wh-orb2"></div>'
       + '<span class="wh-chip">DECISIONS THAT PAY</span>'
       + '<h2>What if your good decisions paid you back?</h2>'
@@ -3633,12 +3659,15 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       + '<div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--amber)">' + L + '</div><div class="c-sub">Team levels</div></div>'
       + '<div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--green)">2×</div><div class="c-sub">Potential per cycle</div></div></div>'
       + '<div class="card"><div class="sec-title">See what you unlock</div><div class="pl-tiers">' + tiers + '</div><div class="pl-out" id="pl-out"></div></div>'
+      + '<div class="card"><div class="sec-title">Your rank, your daily decisions</div><div class="c-sub" style="margin-bottom:10px">Start a cycle and you get a rank, based on your total active cycles. A higher rank means more decisions every day.</div>'
+      + '<div class="pl-tbl"><div class="pl-th">Rank</div><div class="pl-th">Cycle Amount</div><div class="pl-th">Decisions / Day</div>' + T.map((t, i) => { const c = RKC[i % 5], nx = T[i + 1], $$ = n => '$' + Number(n).toLocaleString('en-US'); return '<div class="pl-td" style="font-weight:700;color:' + c + '">' + (t.rank || ['Starter', 'Basic', 'Growth', 'Pro', 'Elite'][i] || 'Tier ' + (i + 1)) + '</div><div class="pl-td">' + (nx ? $$(t.min) + ' – ' + $$(nx.min - 1) : $$(t.min) + ' – $5,000') + '</div><div class="pl-td" style="font-family:var(--mono);font-weight:700;color:var(--green)">' + t.decisions + '</div>'; }).join('') + '</div></div>'
+      + '<div class="card"><div class="sec-title">Team level plan</div><div class="c-sub" style="margin-bottom:4px">When your team earns, you earn too, up to ' + L + ' levels deep. ADCE pays it on top, so nothing comes out of your team.</div>' + (d.levels && d.levels.length ? d.levels : FALLBACK.levels).map((x, i) => { const c = (typeof teamData !== 'undefined' && teamData[i]) ? teamData[i].c : '#3B82F6'; return '<div class="pl-row"><div class="pl-rk" style="min-width:54px;background:' + c + '22;color:' + c + '">L' + x.level + '</div><div class="pl-mid">Level ' + x.level + ' team<div class="pl-bar"><i style="width:' + Math.max(8, Math.min(100, Number(x.pct) * 10)) + '%;background:' + c + '"></i></div></div><div class="pl-end" style="color:' + c + '">' + num(x.pct) + '%</div></div>'; }).join('') + '<div class="c-sub" style="margin-top:8px">Share of your team\'s decision income. Counted on real earnings, so only active members count.</div></div>'
+      + '<div class="card"><div class="sec-title">Lock for more</div><div class="c-sub">Commit a cycle for ' + minLock + ' to ' + maxLockD + ' days and boost its decision income by up to +' + num(maxLock) + '%. You choose, and your profit stays withdrawable.</div><div class="pl-locks">' + K.map((k, i) => '<div class="pl-lk' + (K.length % 2 && i === K.length - 1 ? ' wide' : '') + '">' + k.days + ' days<b>+' + num(k.pct) + '%</b></div>').join('') + '</div></div>'
       + feat('🧠', 'rgba(59,130,246,.12)', 'Decisions that pay', 'Answer a few questions each day. When your read of the crowd is good, you are rewarded for it.')
       + feat('👥', 'rgba(245,158,11,.12)', 'Win together', 'Build a team and earn when they earn, up to ' + L + ' levels deep. It is paid by ADCE on top, so it never comes out of your team.')
-      + feat('🏆', 'rgba(6,182,212,.12)', 'Weekly team pool', P.on ? 'Every week, a share of client revenue is split between the most active members. The more your team shows up, the more you can take home.' : 'A weekly prize for the most active members and teams. It is paused right now.')
+      + feat('🏆', 'rgba(6,182,212,.12)', 'Weekly team pool', P.on ? 'Every week, up to ' + num(P.pct) + '% of verified client revenue is shared between the most active members. Finish your decisions on at least ' + P.min_days + ' days to qualify. The more your team shows up, the more you can take home.' : 'A weekly prize for the most active members and teams. It is paused right now.')
       + '<div class="card" id="pl-week"></div>'
-      + feat('🎁', 'rgba(245,158,11,.12)', 'Referral bonus', A.on ? 'Invite a friend. When they start their first cycle, you get a one-time bonus from ADCE, up to $' + num(A.max) + '.' : 'A one-time thank-you when a friend you invited starts their first cycle. Launching soon.', A.on ? '' : '<span class="chip chip-amber">Coming soon</span>')
-      + feat('🔒', 'rgba(139,92,246,.12)', 'Lock for more', 'Commit for ' + minLock + ' to ' + maxLockD + ' days and boost your decision income by up to +' + num(maxLock) + '%. You choose, and your profit stays withdrawable.')
+      + feat('🎁', 'rgba(245,158,11,.12)', 'Referral bonus', (A.on ? 'Invite a friend. When they start their first cycle, you get ' : 'Launching soon: when a friend you invited starts their first cycle, you get ') + num(A.pct) + '% of it as a one-time bonus from ADCE, up to $' + num(A.max) + '.', A.on ? '' : '<span class="chip chip-amber">Coming soon</span>')
       + feat('💸', 'rgba(16,185,129,.12)', 'Your profit is yours', 'Withdraw your profit any time, from $5.')
       + '<div class="wallet-hero" style="text-align:center"><div class="wh-orb1"></div><div style="position:relative"><div style="font-size:17px;font-weight:700;letter-spacing:-.3px">Ready to see what your decisions are worth?</div>'
       + '<div class="wh-actions"><button class="wh-btn primary" onclick="switchPage(\'decisions\')">Make a decision</button><button class="wh-btn secondary" onclick="switchPage(\'bonuses\')">My bonuses</button></div></div></div>'
@@ -3649,7 +3678,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   function tierOut(i) {
     const t = (cur.tiers && cur.tiers.length ? cur.tiers : FALLBACK.tiers)[i], o = $('pl-out'); if (!t || !o) return;
     document.querySelectorAll('[data-pl-tier]').forEach(e => e.classList.toggle('sel', e.getAttribute('data-pl-tier') == i));
-    o.innerHTML = 'A $' + t.min.toLocaleString('en-US') + ' cycle gives you <b>' + t.decisions + '</b> decisions every day. More decisions, more chances to earn.';
+    o.innerHTML = 'A $' + t.min.toLocaleString('en-US') + ' cycle makes you <span style="color:var(--text);font-weight:700">' + (t.rank || '') + '</span> and gives you <b>' + t.decisions + '</b> decisions every day. More decisions, more chances to earn.';
   }
   async function weekCard() {
     const box = $('pl-week'); if (!box) return;
