@@ -317,6 +317,7 @@ R['POST cycle'] = async (req, res, b) => {
     lock_until: lock ? new Date(Date.now() + lock * 864e5).toISOString() : null }).select().single();
   if (error) return send(res, 400, { error: error.message });
   audit('user:' + u.email, 'package.activate', { principal, lock_days: lock });
+  await growth.onCycleActivated(u.id, data);
   return send(res, 200, { cycle: data });
 };
 R['POST withdraw'] = async (req, res, b) => {
@@ -368,7 +369,7 @@ R['POST bot/tick'] = async (req, res) => {
 };
 R['GET cron/daily'] = async (req, res) => {
   if (!process.env.CRON_SECRET || !safeEq(req.headers.authorization || '', 'Bearer ' + process.env.CRON_SECRET)) return send(res, 403, { error: 'forbidden' });
-  const r = await settleAll(); audit('system', 'cron.daily', r); return send(res, 200, r);
+  const r = await settleAll(); const g = await growth.cron(); r.growth = g; audit('system', 'cron.daily', r); return send(res, 200, r);
 };
 R['GET config'] = async (req, res) => {
   const { data } = await sb.from('app_settings').select('key,value').in('key', ['deposit_address', 'deposit_network']);
@@ -724,7 +725,8 @@ R['POST admin/close-auto'] = async (req, res) => {
 };
 
 const push = require('../lib/push.js')(R, { sb, send, authed, audit, actorOf });
-const adminApi = require('../lib/admin-routes.js')(R, { push, sb, anon, send, audit, actorOf, payoutPosition, settleAll, hashPw, safeEq, adminTok, authed, dropStatus, dropMaintenance, RATE, NP_BASE });
+const growth = require('../lib/growth.js')(R, { sb, send, authed, audit, actorOf, payoutPosition, push });
+const adminApi = require('../lib/admin-routes.js')(R, { growth, push, sb, anon, send, audit, actorOf, payoutPosition, settleAll, hashPw, safeEq, adminTok, authed, dropStatus, dropMaintenance, RATE, NP_BASE });
 
 module.exports = async (req, res) => {
   try {

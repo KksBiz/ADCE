@@ -1017,14 +1017,6 @@ textarea.auth-in{min-height:90px;resize:vertical}
               <span style="font-size:20px;">📈</span>
               <div><div style="font-size:13px;font-weight:500;">Extra Reward Multiplier</div><div style="font-size:11px;color:var(--muted);">Lock longer = earn more per decision</div></div>
             </div>
-            <div style="display:flex;align-items:center;gap:11px;padding:11px;background:var(--card2);border-radius:11px;border:0.5px solid var(--border);">
-              <span style="font-size:20px;">⭐</span>
-              <div><div style="font-size:13px;font-weight:500;">Priority AI Scoring</div><div style="font-size:11px;color:var(--muted);">Locked users get higher base score</div></div>
-            </div>
-            <div style="display:flex;align-items:center;gap:11px;padding:11px;background:var(--card2);border-radius:11px;border:0.5px solid var(--border);">
-              <span style="font-size:20px;">🏆</span>
-              <div><div style="font-size:13px;font-weight:500;">Pool Entry Bonus</div><div style="font-size:11px;color:var(--muted);">Locked users get pool points bonus</div></div>
-            </div>
           </div>
         </div>
 
@@ -1343,10 +1335,6 @@ textarea.auth-in{min-height:90px;resize:vertical}
                 <span class="abot-feat-icon">🔒</span>
                 <span class="abot-feat-text">Works with lock bonus</span>
               </div>
-              <div class="abot-feat">
-                <span class="abot-feat-icon">🏆</span>
-                <span class="abot-feat-text">Pool entry eligible</span>
-              </div>
             </div>
 
             <div class="abot-buy-row">
@@ -1482,6 +1470,14 @@ textarea.auth-in{min-height:90px;resize:vertical}
         <div onclick="switchPage('profile');closeMoreMenu();" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
           <span style="font-size:22px;">👤</span>
           <span style="font-size:11px;font-weight:500;color:var(--text2);">Profile</span>
+        </div>
+        <div style="grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div onclick="switchPage('plan');closeMoreMenu();" style="display:flex;align-items:center;gap:10px;padding:14px 12px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
+            <span style="font-size:22px;">🧭</span><span style="font-size:12.5px;font-weight:500;color:var(--text2);">Plan</span>
+          </div>
+          <div onclick="switchPage('bonuses');closeMoreMenu();" style="display:flex;align-items:center;gap:10px;padding:14px 12px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
+            <span style="font-size:22px;">🎁</span><span style="font-size:12.5px;font-weight:500;color:var(--text2);">Bonuses</span>
+          </div>
         </div>
       </div>
     </div>
@@ -2736,7 +2732,9 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     state.todayEarned = +(hist.ledger.filter(r => r.kind === 'decision_reward' && new Date(r.created_at) >= t0).reduce((s, r) => s + Number(r.amount), 0)).toFixed(2);
     // history
     historyData.length = 0;
-    const K = { decision_reward: ['Decision reward', 'var(--green)', '✅', 'decision'], referral_bonus: ['Team bonus', 'var(--amber)', '👥', 'team'], deposit: ['Deposit credited', 'var(--blue)', '💰', 'topup'], earnings_withdrawal: ['Withdrawal (earnings)', 'var(--red)', '💸', 'withdraw'], deposit_withdrawal: ['Withdrawal (deposit)', 'var(--red)', '💸', 'withdraw'] };
+    const K = { decision_reward: ['Decision reward', 'var(--green)', '✅', 'decision'], referral_bonus: ['Team bonus', 'var(--amber)', '👥', 'team'], deposit: ['Deposit credited', 'var(--blue)', '💰', 'topup'], earnings_withdrawal: ['Withdrawal (earnings)', 'var(--red)', '💸', 'withdraw'], deposit_withdrawal: ['Withdrawal (deposit)', 'var(--red)', '💸', 'withdraw'],
+      activation_bonus: ['Referral bonus', 'var(--amber)', '🎁', 'team'], pool_reward: ['Team pool reward', 'var(--blue)', '🏆', 'pool'], admin_credit: ['Credit from ADCE', 'var(--green)', '🎁', 'decision'], admin_debit: ['Account adjustment', 'var(--red)', '⚖️', 'decision'],
+      deposit_refund: ['Refund to deposit wallet', 'var(--blue)', '↩️', 'topup'], deposit_debit: ['Deposit adjustment', 'var(--red)', '⚖️', 'topup'], earnings_refund: ['Withdrawal returned', 'var(--blue)', '↩️', 'withdraw'], bot_fee: ['Auto Bot fee', 'var(--red)', '🤖', 'topup'] };
     hist.ledger.forEach(r => { const k = K[r.kind] || [r.kind, 'var(--muted)', '📝', 'decision']; const a = Number(r.amount);
       const who = r.kind === 'referral_bonus' && r.from ? ' · ' + r.from.name + ' (' + r.from.uid + (r.from.level ? ', L' + r.from.level : '') + ')' : '';
       historyData.push({ title: k[0] + who, sub: new Date(r.created_at).toLocaleString('en-GB'), amt: (a >= 0 ? '+$' : '-$') + Math.abs(a).toFixed(2), color: k[1], icon: k[2], cat: k[3] }); });
@@ -3412,6 +3410,138 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   if (supported) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'adce-open') openUrl(e.data.url); });
   try { const p = new URLSearchParams(location.search).get('p'); if (p) { let n = 0; const t = setInterval(() => { if (tok() && $('pg-' + p)) { clearInterval(t); switchPage(p); history.replaceState(null, '', '/'); } else if (++n > 25) clearInterval(t); }, 400); } } catch (e) {}
   if (supported && !inTelegram) reg().catch(() => {});
+})();
+
+// ═══ PLAN + BONUSES pages (More drawer) ═══
+(function planUI() {
+  const $ = id => document.getElementById(id);
+  const tok = () => { try { return localStorage.getItem('adce_token') || ''; } catch (e) { return ''; } };
+  const usd = n => '$' + (Math.round(Number(n || 0) * 100) / 100).toFixed(2);
+  const pts = n => String(Math.round(Number(n || 0) * 10) / 10);
+  const num = n => String(Math.round(Number(n) * 100) / 100);
+  const kfmt = n => n >= 1000 ? (n / 1000) + 'k' : String(n);
+  const FALLBACK = { tiers: [{ min: 5, decisions: 5 }, { min: 50, decisions: 10 }, { min: 250, decisions: 20 }, { min: 1000, decisions: 40 }, { min: 3000, decisions: 60 }],
+    levels: new Array(10).fill(0).map((x, i) => ({ level: i + 1 })), locks: [{ days: 7, pct: 5 }, { days: 15, pct: 12 }, { days: 30, pct: 25 }, { days: 60, pct: 50 }],
+    activation: { on: false, pct: 5, max: 250 }, pool: { on: true, pct: 4, min_days: 3, cap_pct: 10 } };
+  const css = `
+.pl-hero h2{font-size:22px;font-weight:700;letter-spacing:-.6px;line-height:1.2;margin:10px 0 8px;position:relative}
+.pl-hero p{font-size:13px;line-height:1.55;color:var(--text2);margin:0;position:relative}
+.pl-hero .wh-actions{position:relative}
+.pl-feat{display:flex;gap:13px;align-items:flex-start}
+.pl-feat .menu-icon{width:40px;height:40px;font-size:19px}
+.pl-feat b{font-size:14.5px;font-weight:700;display:block;margin-bottom:3px}
+.pl-feat p{font-size:12.5px;line-height:1.55;color:var(--text2);margin:0}
+.pl-feat .chip{margin-left:6px;vertical-align:middle}
+.pl-dots{display:flex;gap:7px;margin:12px 0 4px}
+.pl-dots i{flex:1;height:8px;border-radius:5px;background:rgba(255,255,255,.07)}
+.pl-dots i.on{background:linear-gradient(90deg,var(--cyan),var(--blue));box-shadow:0 0 8px rgba(6,182,212,.5)}
+.pl-tiers{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.pl-out{font-size:13px;color:var(--text2);line-height:1.55}.pl-out b{color:var(--green);font-family:var(--mono);font-size:22px;letter-spacing:-.5px}
+.pl-fine{font-size:10.5px;line-height:1.6;color:var(--dim);text-align:center;padding:0 6px 4px}
+.bn-top .c-val{font-size:32px}
+.bn-row{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.bn-row .menu-icon{width:38px;height:38px;font-size:18px}
+.bn-row .nm{flex:1;min-width:0;font-size:14px;font-weight:600}
+.bn-row .nm span{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px}
+.bn-card{cursor:pointer}
+#plan-root,#bonuses-root{display:flex;flex-direction:column;gap:14px}`;
+
+  function planHtml(d) {
+    const T = (d.tiers && d.tiers.length ? d.tiers : FALLBACK.tiers), L = d.levels && d.levels.length || 10, K = d.locks && d.locks.length ? d.locks : FALLBACK.locks;
+    const maxLock = Math.max.apply(null, K.map(x => x.pct)), minLock = Math.min.apply(null, K.map(x => x.days)), maxLockD = Math.max.apply(null, K.map(x => x.days));
+    const A = d.activation || FALLBACK.activation, P = d.pool || FALLBACK.pool;
+    const feat = (ic, bg, t, p, chip) => '<div class="card"><div class="pl-feat"><div class="menu-icon" style="background:' + bg + '">' + ic + '</div><div style="min-width:0"><b>' + t + (chip || '') + '</b><p>' + p + '</p></div></div></div>';
+    const tiers = T.map((t, i) => '<div class="amt-chip' + (i === 2 ? ' sel' : '') + '" data-pl-tier="' + i + '">$' + kfmt(t.min) + '</div>').join('');
+    return '<div class="wallet-hero pl-hero"><div class="wh-orb1"></div><div class="wh-orb2"></div>'
+      + '<span class="wh-chip">DECISIONS THAT PAY</span>'
+      + '<h2>What if your good decisions paid you back?</h2>'
+      + '<p>Real companies pay ADCE to see how a crowd decides. You take part from your phone, and you share in that revenue.</p>'
+      + '<div class="wh-actions"><button class="wh-btn primary" onclick="switchPage(\'recharge\')">Start earning</button><button class="wh-btn secondary" onclick="switchPage(\'team\')">Invite a friend</button></div></div>'
+      + '<div class="three-col"><div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--blue)">5</div><div class="c-sub">Ways to earn</div></div>'
+      + '<div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--amber)">' + L + '</div><div class="c-sub">Team levels</div></div>'
+      + '<div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--green)">2×</div><div class="c-sub">Potential per package</div></div></div>'
+      + '<div class="card"><div class="sec-title">See what you unlock</div><div class="pl-tiers">' + tiers + '</div><div class="pl-out" id="pl-out"></div></div>'
+      + feat('🧠', 'rgba(59,130,246,.12)', 'Decisions that pay', 'Answer a few questions each day. When your read of the crowd is good, you are rewarded for it.')
+      + feat('👥', 'rgba(245,158,11,.12)', 'Win together', 'Build a team and earn when they earn, up to ' + L + ' levels deep. It is paid by ADCE on top, so it never comes out of your team.')
+      + feat('🏆', 'rgba(6,182,212,.12)', 'Weekly team pool', P.on ? 'Every week, a share of client revenue is split between the most active members. The more your team shows up, the more you can take home.' : 'A weekly prize for the most active members and teams. It is paused right now.')
+      + '<div class="card" id="pl-week"></div>'
+      + feat('🎁', 'rgba(245,158,11,.12)', 'Referral bonus', A.on ? 'Invite a friend. When they start their first package, you get a one-time bonus from ADCE, up to $' + num(A.max) + '.' : 'A one-time thank-you when a friend you invited starts their first package. Launching soon.', A.on ? '' : '<span class="chip chip-amber">Coming soon</span>')
+      + feat('🔒', 'rgba(139,92,246,.12)', 'Lock for more', 'Commit for ' + minLock + ' to ' + maxLockD + ' days and boost your decision income by up to +' + num(maxLock) + '%. You choose, and your profit stays withdrawable.')
+      + feat('💸', 'rgba(16,185,129,.12)', 'Your profit is yours', 'Withdraw your profit any time, from $5.')
+      + '<div class="wallet-hero" style="text-align:center"><div class="wh-orb1"></div><div style="position:relative"><div style="font-size:17px;font-weight:700;letter-spacing:-.3px">Ready to see what your decisions are worth?</div>'
+      + '<div class="wh-actions"><button class="wh-btn primary" onclick="switchPage(\'decisions\')">Make a decision</button><button class="wh-btn secondary" onclick="switchPage(\'bonuses\')">My bonuses</button></div></div></div>'
+      + '<div class="pl-fine">Rewards are performance-based and depend on verified client revenue and the quality of your decisions. No fixed or guaranteed income. Amounts shown are upper limits.</div>';
+  }
+
+  let cur = FALLBACK, planShown = false;
+  function tierOut(i) {
+    const t = (cur.tiers && cur.tiers.length ? cur.tiers : FALLBACK.tiers)[i], o = $('pl-out'); if (!t || !o) return;
+    document.querySelectorAll('[data-pl-tier]').forEach(e => e.classList.toggle('sel', e.getAttribute('data-pl-tier') == i));
+    o.innerHTML = 'A $' + t.min.toLocaleString('en-US') + ' package gives you <b>' + t.decisions + '</b> decisions every day. More decisions, more chances to earn.';
+  }
+  async function weekCard() {
+    const box = $('pl-week'); if (!box) return;
+    const P = cur.pool || FALLBACK.pool; if (!P.on) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    let p = null; if (tok()) { try { p = await window.adceApi('GET', 'pool'); } catch (e) {} }
+    const me = (p && p.me) || {}, days = Math.min(7, Math.round(me.own_days || 0)), need = P.min_days;
+    let msg;
+    if (!p || !p.on || !p.has_package) msg = 'Start a package and finish your daily decisions to join this week\'s pool.';
+    else if (me.eligible) msg = 'You are in this week\'s pool. Keep going, and bring your team along.';
+    else msg = 'Finish ' + Math.max(1, need - days) + ' more day' + (need - days === 1 ? '' : 's') + ' to join this week\'s pool.';
+    box.innerHTML = '<div class="sec-title">Your week</div><div class="pl-dots">' + [0, 1, 2, 3, 4, 5, 6].map(i => '<i class="' + (i < days ? 'on' : '') + '"></i>').join('') + '</div>'
+      + '<div class="c-sub" style="font-size:12.5px;color:var(--text2);margin-top:8px"><b style="color:var(--text)">' + days + ' of 7</b> days finished. ' + msg + '</div>';
+  }
+  async function drawPlan() {
+    const root = $('plan-root'); if (!root) return;
+    let d = null; try { d = await window.adceApi('GET', 'plan'); } catch (e) {}
+    if (d && d.pool) cur = d;
+    root.innerHTML = planHtml(cur); planShown = true;
+    root.querySelectorAll('[data-pl-tier]').forEach(e => e.onclick = () => tierOut(+e.getAttribute('data-pl-tier')));
+    tierOut(Math.min(2, (cur.tiers.length || 1) - 1)); weekCard();
+  }
+
+  // ---------- Bonuses ----------
+  const STR = [
+    ['decision_reward', '✅', 'rgba(16,185,129,.12)', 'Decision income', 'green', 'Earned from your daily decisions'],
+    ['referral_bonus', '👥', 'rgba(245,158,11,.12)', 'Team bonus', 'amber', 'Earned when your team earns'],
+    ['activation_bonus', '🎁', 'rgba(245,158,11,.12)', 'Referral bonus', 'amber', 'One-time reward when a friend you invited starts'],
+    ['pool_reward', '🏆', 'rgba(59,130,246,.12)', 'Team pool', 'blue', 'Weekly share for active members'],
+    ['admin_credit', '✨', 'rgba(16,185,129,.12)', 'Credits from ADCE', 'green', 'Rewards and adjustments from the ADCE team']];
+  const dshort = t => { try { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); } catch (e) { return ''; } };
+  async function drawBonuses() {
+    const root = $('bonuses-root'); if (!root || !tok()) return;
+    let b, p = null;
+    try { b = await window.adceApi('GET', 'bonuses'); } catch (e) { return; }
+    if (!b || !b.streams) return;
+    try { p = await window.adceApi('GET', 'pool'); } catch (e) {}
+    let h = '<div class="card bn-top"><div class="c-label">Total from all bonuses and income</div><div class="c-val green">' + usd(b.total) + '</div>'
+      + '<div class="two-col" style="margin-top:12px"><div><div class="c-label">Today</div><div style="font-family:var(--mono);font-weight:600;font-size:15px">' + usd(b.today) + '</div></div><div><div class="c-label">Last 7 days</div><div style="font-family:var(--mono);font-weight:600;font-size:15px">' + usd(b.week) + '</div></div></div></div>';
+    STR.forEach(([k, ic, bg, name, col, sub]) => {
+      const s = b.streams[k] || { total: 0, today: 0, week: 0, count: 0, last: null };
+      if (k === 'admin_credit' && !s.count) return;
+      let chip = '', note = s.count ? s.count + ' payment' + (s.count === 1 ? '' : 's') + ' · last ' + dshort(s.last) : 'Nothing yet. ' + ({ decision_reward: 'Finish your daily decisions to earn.', referral_bonus: 'Invite friends to build your team.', activation_bonus: 'Invite a friend to get started.', pool_reward: 'Finish your daily decisions to take part.' }[k] || '');
+      if (k === 'activation_bonus') { if (!b.referral.on) { chip = '<span class="chip chip-amber">Coming soon</span>'; note = 'Launching soon.'; } else if (b.referral.pending > 0) note = usd(b.referral.pending) + ' on its way · ' + note; }
+      if (k === 'pool_reward') { if (!b.pool_on) { chip = '<span class="chip chip-blue">Paused</span>'; } else if (p && p.on) { const me = p.me || {}; note = 'This week: ' + pts(me.points) + ' points · ends in ' + p.days_left + ' day' + (p.days_left === 1 ? '' : 's') + (s.count ? ' · last ' + dshort(s.last) : ''); } }
+      h += '<div class="card bn-card" onclick="switchPage(\'history\')"><div class="bn-row"><div class="menu-icon" style="background:' + bg + '">' + ic + '</div><div class="nm">' + name + '<span>' + sub + '</span></div>' + chip + '</div>'
+        + '<div class="c-val ' + col + '">' + usd(s.total) + '</div>'
+        + '<div class="two-col" style="margin-top:10px"><div><div class="c-label">Today</div><div style="font-family:var(--mono);font-weight:600;font-size:14px">' + usd(s.today) + '</div></div><div><div class="c-label">Last 7 days</div><div style="font-family:var(--mono);font-weight:600;font-size:14px">' + usd(s.week) + '</div></div></div>'
+        + '<div class="c-sub" style="margin-top:10px">' + note + '</div></div>';
+    });
+    root.innerHTML = h;
+  }
+
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  mkPage('plan', 'Plan', '<div id="plan-root"></div>');
+  mkPage('bonuses', 'Bonuses', '<div id="bonuses-root"><div class="card"><div class="c-sub">Loading your bonuses…</div></div></div>');
+  const _fill = window.fillSubPage;
+  window.fillSubPage = function (p) {
+    try { _fill && _fill(p); } catch (e) {}
+    if (p === 'plan') { if (!planShown) $('plan-root').innerHTML = planHtml(cur); drawPlan(); }
+    if (p === 'bonuses') drawBonuses();
+  };
+  setInterval(() => { const pg = $('pg-bonuses'); if (pg && pg.classList.contains('active')) drawBonuses(); }, 20000);
+  window.refreshPool = weekCard;
 })();
 </script>
 </body>
