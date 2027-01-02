@@ -249,6 +249,7 @@ R['GET health'] = async (req, res) => {
 R['POST register'] = async (req, res, b) => {
   const m = missing(b, ['email', 'password', 'name']); if (m.length) return send(res, 400, { error: 'missing: ' + m.join(',') });
   if (String(b.password).length < 6) return send(res, 400, { error: 'password min 6' });
+  if (b.accept_terms !== true) return send(res, 400, { error: 'Please accept the Terms, Risk & Income Disclosure and Privacy Policy to continue' });
   const cc = String(b.country_code || '').trim(), ph = String(b.phone || '').replace(/[\s-]/g, '');
   if (!/^\+\d{1,4}$/.test(cc) || !/^\d{6,14}$/.test(ph)) return send(res, 400, { error: 'Enter a valid country code and mobile number' });
   const { data: dupPhone } = await sb.from('users').select('id').eq('country_code', cc).eq('phone', ph).maybeSingle();
@@ -257,7 +258,7 @@ R['POST register'] = async (req, res, b) => {
   if (b.ref) { const { data } = await sb.from('users').select('id').eq('ref_code', String(b.ref).trim().toUpperCase()).maybeSingle(); if (!data) return send(res, 400, { error: 'Invalid referral code' }); parent = data.id; }
   const { data: cu, error: e1 } = await sb.auth.admin.createUser({ email: b.email, password: b.password, email_confirm: true });
   if (e1) return send(res, 400, { error: e1.message });
-  const { error: e2 } = await sb.from('users').insert({ id: cu.user.id, email: String(b.email).toLowerCase(), name: b.name, referred_by: parent, phone: ph, country_code: cc });
+  const { error: e2 } = await sb.from('users').insert({ id: cu.user.id, email: String(b.email).toLowerCase(), name: b.name, referred_by: parent, phone: ph, country_code: cc, terms_version: String(b.terms_version || '').slice(0, 20) || null, terms_accepted_at: new Date().toISOString() });
   if (e2) { await sb.auth.admin.deleteUser(cu.user.id); return send(res, 400, { error: e2.message }); }
   const { data: pu } = await sb.from('users').select('uid_code,ref_code').eq('id', cu.user.id).single();
   audit('user:' + String(b.email).toLowerCase(), 'user.register', { referred: !!parent });

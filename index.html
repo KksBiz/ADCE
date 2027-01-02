@@ -659,11 +659,11 @@ textarea.auth-in{min-height:90px;resize:vertical}
               <div class="wh-amount-label">TOTAL BALANCE</div>
               <div class="wh-amount"><sup>$</sup><span id="hm-balance">342.80</span></div>
             </div>
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><div class="wh-chip" id="hm-cycle">CYCLE 3 ACTIVE</div><div class="wh-chip" id="hm-rank" style="display:none;color:var(--cyan,#22d3ee)"></div><div class="wh-chip" id="hm-streak" style="display:none;color:var(--amber,#f59e0b)"></div></div>
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><div class="wh-chip" id="hm-cycle">CYCLE 3 ACTIVE</div><div class="wh-chip" id="hm-rank" style="display:none;color:var(--cyan,#22d3ee)"></div></div>
           </div>
           <!-- 2x CAP PROGRESS -->
           <div class="prog-row">
-            <span>Progress to 2× Cap</span>
+            <span>Progress to cycle earning limit</span>
             <span style="color:var(--blue);font-family:var(--mono);font-weight:700" id="cap-pct">68%</span>
           </div>
           <div class="prog-bar"><div class="prog-fill" id="cap-fill" style="width:68%"></div></div>
@@ -863,7 +863,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
             <span style="color:var(--cyan)">Reward</span> = Base × <span style="color:var(--blue)">Accuracy</span> × <span style="color:var(--green)">Confidence</span> × <span style="color:var(--amber)">Participation</span><br>
             <span style="color:var(--dim)">────────────────────────────────────</span><br>
             Base &nbsp;&nbsp; = <span style="color:var(--text)">Investment ÷ Tasks × 0.02</span><br>
-            Max &nbsp;&nbsp; = <span style="color:var(--green)">2× Investment (hard cap)</span>
+            Max &nbsp;&nbsp; = <span style="color:var(--green)">Predefined earning limit</span>
           </div>
         </div>
 
@@ -914,7 +914,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
           </div>
           <div class="info-box" id="amt-info">
             <div class="info-row">Selected: <span class="b" id="sel-amt">$250</span></div>
-            <div class="info-row">2× Cap (max earn): <span class="g" id="sel-cap">$500</span></div>
+            <div class="info-row">Earning limit (max): <span class="g" id="sel-cap">$500</span></div>
             <div class="info-row">Daily Decisions: <span class="a" id="sel-tasks">20 decisions/day</span></div>
             <div class="info-row">Lock Bonus: <span id="sel-lock-bonus" style="color:var(--muted)">Not selected</span></div>
           </div>
@@ -927,7 +927,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
 
         <button class="big-btn" onclick="doTopUp()">Confirm Top Up →</button>
         <div style="text-align:center;font-size:11px;color:var(--muted);padding-bottom:4px;">
-          Payment via USDT TRC20 · Principal locked until cycle end
+          Payment via USDT TRC20
         </div>
 
       </div>
@@ -1473,12 +1473,15 @@ textarea.auth-in{min-height:90px;resize:vertical}
           <span style="font-size:22px;">👤</span>
           <span style="font-size:11px;font-weight:500;color:var(--text2);">Profile</span>
         </div>
-        <div style="grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div style="grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
           <div onclick="switchPage('plan');closeMoreMenu();" style="display:flex;align-items:center;gap:10px;padding:14px 12px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
             <span style="font-size:22px;">🧭</span><span style="font-size:12.5px;font-weight:500;color:var(--text2);">Plan</span>
           </div>
           <div onclick="switchPage('bonuses');closeMoreMenu();" style="display:flex;align-items:center;gap:10px;padding:14px 12px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
             <span style="font-size:22px;">🎁</span><span style="font-size:12.5px;font-weight:500;color:var(--text2);">Bonuses</span>
+          </div>
+          <div onclick="switchPage('about');closeMoreMenu();" style="display:flex;align-items:center;gap:10px;padding:14px 12px;background:var(--card2);border-radius:14px;cursor:pointer;border:0.5px solid var(--border);">
+            <span style="font-size:22px;">ℹ️</span><span style="font-size:12.5px;font-weight:500;color:var(--text2);">About</span>
           </div>
         </div>
       </div>
@@ -2748,7 +2751,8 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
         if (!/^\d{6,14}$/.test(phone)) return err('Enter a valid mobile number');
         if (ref && window.refState === 'checking') return err('Please wait, verifying referral code');
         if (ref && window.refState !== 'ok') return err('Invalid referral code. Fix or clear it to continue');
-        reg = await api('POST', 'register', { email, password: pw, name, ref, country_code: cc, phone });
+        if (!$id('f-consent') || !$id('f-consent').checked) return err('Please accept the Terms, Risk & Income Disclosure and Privacy Policy to continue');
+        reg = await api('POST', 'register', { email, password: pw, name, ref, country_code: cc, phone, accept_terms: true, terms_version: window.ADCE_TERMS_VERSION || '' });
       }
       const lg = await api('POST', 'login', { email, password: pw }); setTok(lg.token); if (lg.email) email = lg.email;
       const go = async () => { currentUser = email; $id('auth-screen').style.display = 'none'; $id('f-pass').value = ''; await window.loadUser(email); showToast('Welcome!'); };
@@ -3346,7 +3350,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     step1();
   };
   const _sl3 = window.syncLabels; window.syncLabels = function () { _sl3(); try { renderRecharge(); renderWdSrc(); } catch (e) {} };
-  const _sl4 = window.syncLabels; window.syncLabels = function () { _sl4(); try { const r = me && me.rank, h = $id('hm-rank'), pc = $id('pf-chip'); if (h) { h.style.display = r ? '' : 'none'; if (r) h.textContent = 'RANK · ' + r.name.toUpperCase(); } const sk = $id('hm-streak'), n = (me && me.streak) || 0; if (sk) { sk.style.display = n >= 2 ? '' : 'none'; sk.textContent = '🔥 ' + n + '-DAY STREAK'; } if (pc) pc.textContent = r ? 'RANK · ' + r.name.toUpperCase() : 'ACTIVE MEMBER'; } catch (e) {} };
+  const _sl4 = window.syncLabels; window.syncLabels = function () { _sl4(); try { const r = me && me.rank, h = $id('hm-rank'), pc = $id('pf-chip'); if (h) { h.style.display = r ? '' : 'none'; if (r) h.textContent = 'RANK · ' + r.name.toUpperCase(); } if (pc) pc.textContent = r ? 'RANK · ' + r.name.toUpperCase() : 'ACTIVE MEMBER'; } catch (e) {} };
   try { window.setAuthMode(authMode || 'login'); } catch (e) {}
 
   // ═══ v4: manual decisions, daily income card, live bot ═══
@@ -3657,7 +3661,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       + '<div class="wh-actions"><button class="wh-btn primary" onclick="switchPage(\'recharge\')">Start earning</button><button class="wh-btn secondary" onclick="switchPage(\'team\')">Invite a friend</button></div></div>'
       + '<div class="three-col"><div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--blue)">5</div><div class="c-sub">Ways to earn</div></div>'
       + '<div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--amber)">' + L + '</div><div class="c-sub">Team levels</div></div>'
-      + '<div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--green)">2×</div><div class="c-sub">Potential per cycle</div></div></div>'
+      + '<div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--green)">Up to 2×</div><div class="c-sub">Earning limit per cycle</div></div></div>'
       + '<div class="card"><div class="sec-title">See what you unlock</div><div class="pl-tiers">' + tiers + '</div><div class="pl-out" id="pl-out"></div></div>'
       + '<div class="card"><div class="sec-title">Your rank, your daily decisions</div><div class="c-sub" style="margin-bottom:10px">Start a cycle and you get a rank, based on your total active cycles. A higher rank means more decisions every day.</div>'
       + '<div class="pl-tbl"><div class="pl-th">Rank</div><div class="pl-th">Cycle Amount</div><div class="pl-th">Decisions / Day</div>' + T.map((t, i) => { const c = RKC[i % 5], nx = T[i + 1], $$ = n => '$' + Number(n).toLocaleString('en-US'); return '<div class="pl-td" style="font-weight:700;color:' + c + '">' + (t.rank || ['Starter', 'Basic', 'Growth', 'Pro', 'Elite'][i] || 'Tier ' + (i + 1)) + '</div><div class="pl-td">' + (nx ? $$(t.min) + ' – ' + $$(nx.min - 1) : $$(t.min) + ' – $5,000') + '</div><div class="pl-td" style="font-family:var(--mono);font-weight:700;color:var(--green)">' + t.decisions + '</div>'; }).join('') + '</div></div>'
@@ -3744,6 +3748,102 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   setInterval(() => { const pg = $('pg-bonuses'); if (pg && pg.classList.contains('active')) drawBonuses(); }, 20000);
   window.refreshPool = weekCard;
 })();
+// ═══ ABOUT ADCE: legal pages, consent and short disclaimers ═══
+(function legalUI() {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // Empty values are simply left out of the text. Nothing is invented.
+  const LEGAL = { version: '1.0', updated: '2 January 2027', company: 'ADCE – AI Decision Crowdsourcing Engine', address: 'London, United Kingdom', email: '', supportPhone: '', law: '', restricted: '', minAge: 18, anon: true };   // email: add later. law / restricted / phone: left out when empty
+  window.ADCE_TERMS_VERSION = LEGAL.version;
+  const V = k => esc(LEGAL[k] || '');
+  const REACH = LEGAL.email ? 'email us at ' + esc(LEGAL.email) + ' or use Profile › Support in the app' : 'use Profile › Support in the app';
+  const SAFE = 'ADCE rewards participation and decision quality through AI-driven mechanisms. There are no guaranteed outcomes, and users participate at their own discretion.';
+  const p = t => '<p>' + t + '</p>', h = t => '<h4>' + t + '</h4>', ul = a => '<ul>' + a.map(x => '<li>' + x + '</li>').join('') + '</ul>';
+  const DOC = {
+    about: { title: 'About ADCE', html: () =>
+      p('<b>ADCE</b> (AI Decision Crowdsourcing Engine) is an AI-powered decision crowdsourcing platform. Companies pay ADCE to see how a crowd of people decides. Members take part by answering daily decisions, and share in the revenue that ADCE verifies from those companies.')
+      + h('How it works') + ul(['You start a cycle. The size of your active cycles sets your rank and how many decisions you get each day.', 'You answer your daily decisions. AI evaluates accuracy, confidence and participation.', 'Rewards are performance-based. They are paid only from verified client revenue, never from other members\' deposits.', 'Each cycle has a predefined earning limit. When it is reached, you may choose to start a new cycle.'])
+      + h('What ADCE is not') + p('ADCE operates as a digital platform providing decision-based participation services. It does not act as a financial advisory, brokerage or investment service provider. It does not offer fixed returns, assured income or guaranteed profits.')
+      + p('<b>' + SAFE + '</b>') },
+    terms: { title: 'Terms & Conditions', html: () =>
+      p('Version ' + LEGAL.version + ' · Last updated ' + LEGAL.updated + '. These Terms are an agreement between you and ' + V('company') + ' ("ADCE", "we", "us"). By creating an account or using ADCE you accept them, together with the Risk & Income Disclosure and the Privacy Policy.')
+      + h('1. Eligibility') + p('You must be at least ' + V('minAge') + ' years old and able to enter a binding agreement. You must give true information. ADCE is not offered where it would be unlawful' + (LEGAL.restricted ? ', including in: ' + V('restricted') : '') + '. You are responsible for checking that using ADCE is legal where you live.')
+      + h('2. The platform') + p('ADCE is an AI-powered decision crowdsourcing platform. Earnings are generated through AI-evaluated crowd decisions. The platform rewards decision quality, consistency and participation rather than passive investment. ADCE does not act as a financial advisory, brokerage or investment service provider.')
+      + h('3. Your account') + ul(['One account per person. Duplicate accounts, shared accounts and accounts opened to abuse rewards are not allowed.', 'Keep your password safe. You are responsible for all activity on your account.', 'Automated tools are not allowed, except ADCE\'s own Auto Decision Bot when you choose to use it.'])
+      + h('4. Cycles, rank and daily decisions') + p('You take part through cycles of $5 to $5,000 each. The total of your active cycles sets your rank and your daily decision count. Each cycle is subject to a predefined earning limit to ensure platform sustainability and fairness. Once a cycle is completed, you may choose to continue through a new cycle.')
+      + h('5. Rewards and no guarantee') + p('Any income shown or mentioned on ADCE is indicative only and not guaranteed. ADCE does not offer fixed ROI, assured income or guaranteed returns. Actual earnings depend on your decision performance, activity level and platform conditions. Rewards are paid only from verified client revenue. If verified revenue is not enough at a given time, rewards may be delayed or reduced.')
+      + h('6. Deposits and withdrawals') + ul(['Deposits are made in USDT (TRC20) through our payment provider. A deposit sets your participation capacity. It is not a loan, and it does not earn interest.', 'You can withdraw your profit at any time. The minimum withdrawal is $5.', 'Your principal can be withdrawn when it is not locked. Locked principal is available after the lock ends.', 'Withdrawals go to the wallet address you give us. Check it carefully: we cannot recover funds sent to a wrong address. Network fees and processing time may apply.'])
+      + h('7. Lock options') + p('Capital lock options are voluntary and may offer additional participation benefits. Locked amounts are subject to the selected lock duration (7, 15, 30, 60, 120, 240 or 365 days) and platform rules. A lock cannot be shortened or cancelled once it starts. Locking does not eliminate risk or guarantee increased earnings.')
+      + h('8. Team and referral rewards') + p('Team-based rewards are calculated only on the actual performance and activity of referred participants. Inactive or non-participating accounts do not generate rewards. Team rewards are paid by ADCE on top of your team\'s income and do not reduce it. Referral bonuses, when offered, are one-time, may be limited, and may be changed or paused.')
+      + h('9. Pool and bonus rewards') + p('Bonus and pool rewards are discretionary and performance-based. They are not guaranteed and may vary depending on overall platform performance and eligibility criteria.')
+      + h('10. Prohibited conduct') + p('You must not cheat, manipulate decisions or scores, use several accounts, provide false information, attack or overload the platform, or use ADCE for unlawful purposes. If we reasonably find such conduct, we may suspend or close the account and withhold or reverse rewards obtained through it.')
+      + h('11. Changes and ending the service') + p('We may update the platform, rewards, limits and these Terms, and may suspend or end the service. We will show the new version date in the app. If you keep using ADCE after a change, you accept it. You can stop using ADCE at any time.')
+      + h('12. Taxes') + p('You are responsible for any taxes that apply to your rewards where you live.')
+      + h('13. Limits of liability') + p('To the extent the law allows, ADCE is not liable for indirect or consequential loss, loss of profit, crypto-asset price changes, blockchain or network problems, third-party service failures, or loss caused by your own mistakes or by unauthorised use of your account. Nothing in these Terms limits liability that cannot be limited by law.')
+      + h('14. Governing law and disputes') + p((LEGAL.law ? 'These Terms are governed by the laws of ' + V('law') + '. ' : '') + 'If you have a complaint or dispute, please contact us first (' + REACH + ') so we can try to resolve it in good faith.')
+      + h('15. Contact') + p(V('company') + ', ' + V('address') + '.' + (LEGAL.email ? ' Email: ' + V('email') + '.' : '') + ' You can also reach us through Profile › Support in the app.') },
+    risk: { title: 'Risk & Income Disclosure', html: () =>
+      p('<b>Please read this before you take part.</b>')
+      + h('Income is not guaranteed') + p('Any income shown or mentioned on ADCE is indicative only and not guaranteed. Actual earnings may vary based on individual decision performance, activity level and platform dynamics. Amounts shown as "up to" are upper limits, not expected results. ADCE does not offer fixed ROI, assured income or guaranteed returns. Users participate voluntarily and understand that outcomes are variable.')
+      + h('Participation involves financial risk') + p('Participation on ADCE involves financial risk. Only take part with amounts you can afford to use for decision-based activities. Past performance does not guarantee future results.')
+      + h('Rewards depend on verified client revenue') + p('Rewards are paid only from verified client revenue, not from other members\' deposits. If revenue is lower, rewards can be delayed or reduced.')
+      + h('Predefined earning limit') + p('Each participation cycle is subject to a predefined earning limit. It is a limit, not a promise. You may earn less than the limit, or nothing.')
+      + h('Locking your capital') + p('Capital lock options are voluntary and may offer additional participation benefits. While a cycle is locked, its principal cannot be withdrawn until the lock ends, and a lock can last up to 365 days. Locking does not eliminate risk or guarantee increased earnings.')
+      + h('Team, referral, pool and bonus rewards') + p('Team-based rewards are calculated only on the actual performance and activity of referred participants. Inactive accounts do not generate rewards. Bonus and pool rewards are discretionary and performance-based. They are not guaranteed and may vary with platform performance and eligibility criteria.')
+      + h('Crypto and technology risks') + p('Deposits and withdrawals use USDT on the TRC20 network. Transfers cannot be reversed. Sending to a wrong address, network delays, wallet problems and price or stablecoin risks are outside our control. Software, internet or third-party service problems can also delay or interrupt the service.')
+      + h('Not financial advice') + p('ADCE operates as a digital platform providing decision-based participation services. It is not a financial advisory, brokerage or investment service provider, and nothing here is financial, legal or tax advice.')
+      + p('<b>' + SAFE + '</b>') },
+    privacy: { title: 'Privacy Policy', html: () =>
+      p('Version ' + LEGAL.version + ' · Last updated ' + LEGAL.updated + '. This policy explains what data ' + V('company') + ' ("ADCE") collects, why, and your choices.')
+      + h('Data we collect') + ul(['<b>Account data:</b> name, email address, mobile number and country code, and your password (stored in protected form by our sign-in provider).', '<b>Participation data:</b> your decisions, answers, confidence levels, scores, cycles, balances, rewards, team and referral relationships.', '<b>Payment data:</b> deposit and withdrawal records, transaction references and the wallet address you give us. We do not store your wallet keys.', '<b>Device and technical data:</b> browser type, basic logs, and, if you turn on phone alerts, your browser\'s push subscription. Your login token is kept on your device.', '<b>Telegram data:</b> if you open ADCE from Telegram, the basic profile details Telegram shares with the app.'])
+      + h('How we use it') + ul(['To run ADCE: create your account, give you decisions, calculate and pay rewards, and process deposits and withdrawals.', 'To keep the platform safe: prevent fraud, duplicate accounts and abuse.', 'To contact you: service messages, support replies and the alerts you enable.'].concat(LEGAL.anon ? ['To improve the platform and our AI models, using anonymised or aggregated decision data.'] : []))
+      + h('Sharing') + p('We do not sell your personal data. We share it only with service providers that help us run ADCE (hosting, database, email, payment processing and push-notification delivery), and only as needed for those services. We may also disclose data when the law requires it or to protect users and the platform.')
+      + h('Security and retention') + p('We use access controls and encrypted connections to protect your data. No system is perfectly secure. We keep your data while your account is active and as long as needed to meet legal, accounting and fraud-prevention duties.')
+      + h('Your choices and rights') + p('You can ask us to access, correct or delete your personal data, or to close your account, by contacting us (' + REACH + '). Some records may have to be kept by law. Where privacy laws such as India\'s Digital Personal Data Protection Act or the GDPR / UK GDPR apply to you, you have the rights those laws give. You can turn phone alerts off at any time in Notifications.')
+      + h('Children') + p('ADCE is not for people under ' + V('minAge') + '. We do not knowingly collect their data.')
+      + h('International processing') + p('Our providers may process data on servers outside your country.')
+      + h('Changes and contact') + p('We may update this policy and will show the new date. Questions: ' + V('company') + ', ' + V('address') + '. Please ' + REACH + '.') },
+    contact: { title: 'Contact', html: () =>
+      p('<b>' + V('company') + '</b>') + p(V('address')) + (LEGAL.email ? p('Email: ' + V('email')) : '') + (LEGAL.supportPhone ? p('Support phone: ' + V('supportPhone')) : '') + p('In the app: Profile › Support.')
+      + p('For account, deposit, withdrawal or privacy requests, please include your ADCE User ID.') }
+  };
+  const css = `.lg-ph{color:var(--amber);font-weight:600}
+.lg-acc{padding:0;overflow:hidden}.lg-acc summary{list-style:none;cursor:pointer;padding:16px;font-size:14.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.lg-acc summary::-webkit-details-marker{display:none}.lg-acc summary::after{content:'›';font-size:20px;color:var(--muted);transition:transform .2s}.lg-acc[open] summary::after{transform:rotate(90deg)}
+.lg-body{padding:0 16px 16px;font-size:12.5px;line-height:1.75;color:var(--text2)}.lg-body p{margin:0 0 10px}.lg-body h4{font-size:13px;color:var(--text);margin:14px 0 6px}
+.lg-body ul{margin:0 0 10px;padding-left:18px}.lg-body li{margin-bottom:5px}
+.lg-note{font-size:10.5px;line-height:1.6;color:var(--dim);text-align:center;padding:2px 4px}.lg-note a{color:var(--cyan);cursor:pointer;text-decoration:none}
+.lg-consent{display:flex;gap:9px;align-items:flex-start;font-size:11.5px;line-height:1.55;color:var(--muted);margin:2px 0 10px;text-align:left}
+.lg-consent input{margin-top:2px;width:17px;height:17px;flex:0 0 auto;accent-color:var(--blue)}.lg-consent a{color:var(--cyan);cursor:pointer;text-decoration:none}`;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  // About page (More drawer)
+  const order = ['about', 'terms', 'risk', 'privacy', 'contact'];
+  mkPage('about', 'About ADCE',
+    '<div class="wallet-hero pl-hero"><div class="wh-orb1"></div><div class="wh-orb2"></div><span class="wh-chip">DECISIONS THAT PAY</span><h2>Clear rules. Real limits.</h2><p>' + SAFE + '</p></div>'
+    + order.map((k, i) => '<details class="card lg-acc" id="lg-' + k + '"' + (i === 0 ? ' open' : '') + '><summary>' + DOC[k].title + '</summary><div class="lg-body">' + DOC[k].html() + '</div></details>').join('')
+    + '<div class="lg-note">Version ' + LEGAL.version + ' · Last updated ' + LEGAL.updated + '</div>');
+  window.openLegal = function (k, fromPage) {
+    const auth = $('auth-screen'), onAuth = auth && auth.style.display !== 'none';
+    if (!onAuth) { if (window.switchPage) switchPage('about'); const d = $('lg-' + k); if (d) { order.forEach(x => { const e = $('lg-' + x); if (e) e.open = x === k; }); setTimeout(() => d.scrollIntoView({ block: 'start' }), 150); } return; }
+    const old = $('legal-modal'); if (old) old.remove();
+    const m = document.createElement('div'); m.id = 'legal-modal'; m.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px';
+    m.innerHTML = '<div class="auth-card" style="max-height:86vh;overflow-y:auto;width:100%;max-width:420px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div style="font-size:16px;font-weight:700">' + DOC[k].title + '</div><button id="legal-x" style="background:none;border:0;color:var(--muted);font-size:22px;cursor:pointer">×</button></div><div class="lg-body" style="padding:0">' + DOC[k].html() + '</div></div>';
+    document.body.appendChild(m); $('legal-x').onclick = () => m.remove(); m.addEventListener('click', e => { if (e.target === m) m.remove(); });
+  };
+  const link = (k, t) => '<a onclick="openLegal(\'' + k + '\')">' + t + '</a>';
+
+  // Register: consent checkbox + one-line statement under the form
+  const rf = $('reg-fields');
+  if (rf) { const c = document.createElement('label'); c.className = 'lg-consent'; c.id = 'reg-consent';
+    c.innerHTML = '<input type="checkbox" id="f-consent"><span>I am ' + LEGAL.minAge + ' or older. I have read and accept the ' + link('terms', 'Terms &amp; Conditions') + ', the ' + link('risk', 'Risk &amp; Income Disclosure') + ' and the ' + link('privacy', 'Privacy Policy') + '.</span>';
+    c.style.display = 'none'; const pw = $('f-pass'); if (pw) pw.after(c); else rf.appendChild(c); }
+  const _sam = window.setAuthMode; if (_sam) window.setAuthMode = function (m) { const r = _sam.apply(this, arguments); const c = $('reg-consent'); if (c) c.style.display = m === 'reg' ? 'flex' : 'none'; return r; }; try { window.setAuthMode(authMode || 'login'); } catch (e) {}
+  const authBtn = $('auth-btn');
+  if (authBtn) { const n = document.createElement('div'); n.className = 'lg-note'; n.style.marginTop = '12px'; n.innerHTML = SAFE + ' ' + link('risk', 'Risk &amp; Income Disclosure'); authBtn.after(n); }
+
+})();
+
 // ═══ INSIGHTS (live) ═══
 (function insightsUI() {
   const $ = id => document.getElementById(id);

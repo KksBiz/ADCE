@@ -228,3 +228,7 @@ alter table ledger add column note text;   -- e.g. USDT tx hash for admin deposi
 create or replace function decision_days(p_users uuid[], p_since timestamptz) returns table(user_id uuid, day date) language sql stable set search_path = public as $$
   select distinct d.user_id, (d.submitted_at at time zone 'UTC')::date from decisions d where d.user_id = any(p_users) and d.submitted_at >= p_since $$;
 revoke all on function decision_days(uuid[], timestamptz) from public, anon, authenticated;
+
+-- Consent record (Terms / Risk disclosure / Privacy accepted at registration)
+alter table users add column if not exists terms_version text;
+alter table users add column if not exists terms_accepted_at timestamptz;
