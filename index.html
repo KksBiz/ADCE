@@ -1504,7 +1504,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
   <div style="font-size:10px;color:var(--muted);letter-spacing:1.2px">DECISIONS THAT PAY</div></div>
   <div class="auth-tabs"><div id="auth-tab-login" class="on" onclick="setAuthMode('login')">Login</div><div id="auth-tab-reg" onclick="setAuthMode('reg')">Register</div></div>
   <div id="reg-fields" style="display:none"><input class="auth-in" id="f-name" placeholder="Full name"><input class="auth-in" id="f-ref" placeholder="Referral code (optional)"></div>
-  <input class="auth-in" id="f-email" type="email" placeholder="Email" autocomplete="email">
+  <input class="auth-in" id="f-email" type="text" inputmode="email" placeholder="Email" autocomplete="username" autocapitalize="off" spellcheck="false">
   <input class="auth-in" id="f-pass" type="password" placeholder="Password (min 6)" autocomplete="current-password">
   <div id="auth-err"></div>
   <button class="big-btn" id="auth-btn" onclick="submitAuth()">Login</button>
@@ -2630,20 +2630,46 @@ function submitTicket() {
 }
 
 // ── Registration slip ──
+// ── Shared 3:4 slip card (registration + cycle activation) ──
+function drawSlipCard(o) {
+  const W = 900, H = 1200, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), F = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+  const rr = (px, py, w, h, r) => { x.beginPath(); x.moveTo(px + r, py); x.arcTo(px + w, py, px + w, py + h, r); x.arcTo(px + w, py + h, px, py + h, r); x.arcTo(px, py + h, px, py, r); x.arcTo(px, py, px + w, py, r); x.closePath(); };
+  const bg = x.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0B1020'); bg.addColorStop(.5, '#0F1B33'); bg.addColorStop(1, '#070B16'); x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  const glow = x.createRadialGradient(W / 2, 300, 10, W / 2, 300, 460); glow.addColorStop(0, 'rgba(34,211,238,.24)'); glow.addColorStop(1, 'rgba(34,211,238,0)'); x.fillStyle = glow; x.fillRect(0, 0, W, H);
+  x.textBaseline = 'alphabetic';
+  x.font = '800 56px ' + F; const w1 = x.measureText('AD').width, w2 = x.measureText('CE').width, bx = (W - w1 - w2) / 2;
+  x.textAlign = 'left'; x.fillStyle = '#ffffff'; x.fillText('AD', bx, 120); x.fillStyle = '#22d3ee'; x.fillText('CE', bx + w1, 120);
+  x.textAlign = 'center'; x.fillStyle = '#7b8bb0'; x.font = '600 22px ' + F; try { x.letterSpacing = '4px'; } catch (e) {} x.fillText('DECISIONS THAT PAY', W / 2, 160); try { x.letterSpacing = '0px'; } catch (e) {}
+  const vg = x.createLinearGradient(250, 0, 650, 0); vg.addColorStop(0, '#3b82f6'); vg.addColorStop(1, '#22d3ee');
+  x.fillStyle = vg; let ts = 132; x.font = '800 ' + ts + 'px ' + F; while (x.measureText(o.title).width > 720 && ts > 60) { ts -= 6; x.font = '800 ' + ts + 'px ' + F; } x.fillText(o.title, W / 2, 340);
+  x.fillStyle = '#e6edff'; let ss = 38; x.font = '600 ' + ss + 'px ' + F; while (x.measureText(o.sub).width > 760 && ss > 22) { ss -= 2; x.font = '600 ' + ss + 'px ' + F; } x.fillText(o.sub, W / 2, 412);
+  const rows = o.rows, n = rows.length, rh = Math.max(84, Math.min(110, Math.floor(560 / n))), cy = 470, ch = n * rh + 36;
+  rr(60, cy, W - 120, ch, 28); x.fillStyle = 'rgba(255,255,255,.05)'; x.fill(); x.lineWidth = 2; x.strokeStyle = 'rgba(56,189,248,.35)'; x.stroke();
+  rows.forEach((r, i) => { const y = cy + 18 + i * rh + rh / 2 + 11;
+    if (i) { x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(96, cy + 18 + i * rh, W - 192, 2); }
+    x.textAlign = 'left'; x.fillStyle = '#7b8bb0'; x.font = '500 30px ' + F; x.fillText(r[0], 100, y);
+    x.textAlign = 'right'; x.fillStyle = '#ffffff'; x.font = '700 34px ' + F; const v = String(r[1]); let sz = 34; while (x.measureText(v).width > 470 && sz > 18) { sz -= 2; x.font = '700 ' + sz + 'px ' + F; } x.fillText(v, W - 100, y); });
+  if (o.foot) { x.textAlign = 'center'; x.fillStyle = '#22d3ee'; x.font = '700 32px ' + F; x.fillText(o.foot, W / 2, cy + ch + (H - cy - ch) / 2 + 12); }
+  c.setAttribute('role', 'img'); c.setAttribute('aria-label', [o.title, o.sub].concat(rows.map(r => r[0] + ': ' + r[1])).join('. '));
+  return c;
+}
+
 function showSlip(u, email, pw, go) {
   const m = document.createElement('div'); m.id = 'slip-modal';
-  m.style.cssText = 'position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
-  const text = 'ADCE Registration Slip\nUser Name: ' + u.name + '\n' + '\nEmail: ' + email + '\nPassword: ' + pw + '\nReferral code: ' + u.code + '\nDate: ' + new Date().toLocaleString();
-  m.innerHTML = `<div class="auth-card"><div style="text-align:center;font-size:40px">✅</div><div style="text-align:center;font-size:19px;font-weight:700;margin:6px 0 14px">Registration Successful</div>
-   <div class="row"><span>User Name</span><b>${esc(u.name)}</b></div>
-   <div class="row"><span>Email</span><b>${esc(email)}</b></div><div class="row"><span>Password</span><b>${esc(pw)}</b></div>
-   <div style="font-size:11px;color:var(--amber);margin:10px 0">Save this slip now. For your security the password is not shown again.</div>
-   <button class="big-btn" id="slip-copy" style="margin-bottom:8px">Copy Details</button>
-   <button class="big-btn" id="slip-dl" style="margin-bottom:8px;background:var(--card2);box-shadow:none;color:var(--text)">Download Slip</button>
-   <button class="big-btn" id="slip-go">Continue</button></div>`;
-  document.body.appendChild(m);
+  m.style.cssText = 'position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto';
+  const when = new Date(), date = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const text = 'ADCE Registration Slip\nUser Name: ' + u.name + '\nUser ID: ' + u.uid + '\nEmail: ' + email + '\nPassword: ' + pw + '\nReferral code: ' + u.code + '\nDate: ' + when.toLocaleString();
+  const first = String(u.name || '').trim().split(/\s+/)[0] || 'friend';
+  const cv = drawSlipCard({ title: "You're in!", sub: 'Welcome to ADCE, ' + first, rows: [['User Name', u.name], ['User ID', u.uid], ['Email', email], ['Referral Code', u.code || '-'], ['Date', date]], foot: 'Log in with your Email or User ID' });
+  m.innerHTML = '<div style="width:100%;max-width:360px;margin:auto"><div id="slip-img" style="border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(56,189,248,.3),0 10px 40px rgba(0,0,0,.5)"></div>'
+    + '<div class="row" style="margin-top:12px;padding:12px 14px;background:var(--card);border:1px solid var(--border);border-radius:14px"><span>Password</span><b>' + esc(pw) + '</b></div>'
+    + '<div style="font-size:11px;color:var(--amber);margin:8px 2px 0;line-height:1.5">The password is not on the card and is not shown again. Copy Details includes it, so save it now.</div>'
+    + '<button class="big-btn" id="slip-copy" style="margin-top:12px">Copy Details</button>'
+    + '<button class="big-btn" id="slip-dl" style="margin-top:8px;background:var(--card2);box-shadow:none;color:var(--text)">Download image</button>'
+    + '<button class="big-btn" id="slip-go" style="margin-top:8px">Continue</button></div>';
+  document.body.appendChild(m); cv.style.cssText = 'display:block;width:100%;height:auto'; $id('slip-img').appendChild(cv);
   $id('slip-copy').onclick = async () => { try { await navigator.clipboard.writeText(text); } catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); } showToast('✅ Copied'); };
-  $id('slip-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'ADCE-slip-' + u.uid + '.txt'; a.click(); };
+  $id('slip-dl').onclick = () => { const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'ADCE-slip-' + u.uid + '.png'; a.click(); };
   $id('slip-go').onclick = () => { m.remove(); go(); };
 }
 
@@ -2705,9 +2731,11 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
 
   // ── Auth ──
   window.submitAuth = async function () {
-    const email = $id('f-email').value.trim().toLowerCase(), pw = $id('f-pass').value;
+    let email = $id('f-email').value.trim().toLowerCase(), pw = $id('f-pass').value;
     const err = t => { $id('auth-err').textContent = t; };
-    if (!/^\S+@\S+\.\S+$/.test(email)) return err('Enter a valid email');
+    const uidIn = authMode !== 'reg' && /^adce[-\s]?\d{4,10}$/i.test(email);
+    if (uidIn) email = email.replace(/[-\s]/g, '').toUpperCase();
+    else if (!/^\S+@\S+\.\S+$/.test(email)) return err(authMode === 'reg' ? 'Enter a valid email' : 'Enter a valid email or User ID');
     if (pw.length < 6) return err('Password must be at least 6 characters');
     const btn = $id('auth-btn'); btn.disabled = true; err('');
     try {
@@ -2720,7 +2748,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
         if (ref && window.refState !== 'ok') return err('Invalid referral code. Fix or clear it to continue');
         reg = await api('POST', 'register', { email, password: pw, name, ref, country_code: cc, phone });
       }
-      const lg = await api('POST', 'login', { email, password: pw }); setTok(lg.token);
+      const lg = await api('POST', 'login', { email, password: pw }); setTok(lg.token); if (lg.email) email = lg.email;
       const go = async () => { currentUser = email; $id('auth-screen').style.display = 'none'; $id('f-pass').value = ''; await window.loadUser(email); showToast('Welcome!'); };
       if (reg) showSlip({ name: $id('f-name').value.trim(), uid: uidOf(reg.user_id), code: reg.ref_code || '' }, email, pw, go); else await go();
     } catch (e) { err(e.message); } finally { btn.disabled = false; }
@@ -3135,9 +3163,41 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     if (!cfg) { try { cfg = await api('GET', 'config'); } catch (e) { cfg = { deposit_address: '', deposit_network: '' }; } }
     await refreshLive();
     if ((state.freeDeposit || 0) < amt) { showToast('Free balance is ' + money(state.freeDeposit) + '. Deposit first.'); return depositModal(); }
-    try { await api('POST', 'cycle', { principal: amt, lock_days: state.activeLock ? Number(state.activeLock) : null }); }
+    let cr; try { cr = await api('POST', 'cycle', { principal: amt, lock_days: state.activeLock ? Number(state.activeLock) : null }); }
     catch (e) { return showToast('⚠️ ' + e.message); }
-    await refreshLive(); await loadTasks(); currentQ = 0; refreshAll(); showToast('✅ Cycle activated: $' + amt + ' (cap $' + amt * 2 + ')'); switchPage('decisions');
+    await refreshLive(); await loadTasks(); currentQ = 0; refreshAll(); showToast('✅ Cycle activated: $' + amt + ' (cap $' + amt * 2 + ')'); switchPage('decisions'); window.showCycleSlip(cr && cr.cycle);
+  };
+
+  // ── Cycle activation slip: a 3:4 share card the member can post to their team ──
+  function slipCard(d) {
+    const rows = [['User Name', d.name], ['User ID', d.uid], ['Cycle Amount', d.amount]]; if (d.lock) rows.push(['Lock', d.lock]); rows.push(['Date', d.date]);
+    return drawSlipCard({ title: 'Voila!', sub: 'My ADCE cycle is now live', rows, foot: d.code ? 'Join with my code: ' + d.code : '' });
+  }
+  window.showCycleSlip = function (cy) {
+    if (!cy || !me || !me.user) return;
+    const fmt = n => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const d = { name: me.user.name || '', uid: me.user.uid_code || '', amount: fmt(cy.principal),
+      date: new Date(cy.created_at || Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), code: refCode(),
+      lock: cy.lock_days ? cy.lock_days + ' days (+' + Number(cy.lock_bonus_pct || 0) + '%)' : '' };
+    const cv = slipCard(d), old = $id('cyc-slip'); if (old) old.remove();
+    const m = document.createElement('div'); m.id = 'cyc-slip'; m.style.cssText = 'position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto';
+    m.innerHTML = '<div style="width:100%;max-width:360px;margin:auto"><div id="cs-img" style="border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(56,189,248,.3),0 10px 40px rgba(0,0,0,.5)"></div>'
+      + '<button class="big-btn" id="cs-share" style="margin-top:14px">Share with my team</button>'
+      + '<button class="big-btn" id="cs-dl" style="margin-top:8px;background:var(--card2);box-shadow:none;color:var(--text)">Download image</button>'
+      + '<button class="big-btn" id="cs-x" style="margin-top:8px;background:transparent;box-shadow:none;color:var(--muted)">Close</button></div>';
+    document.body.appendChild(m); cv.style.cssText = 'display:block;width:100%;height:auto'; $id('cs-img').appendChild(cv);
+    const link = refCode() ? refLink('web') : location.origin, text = 'Voila! My ADCE cycle is now live (' + d.amount + ').\nDecisions That Pay.\nJoin: ' + link;
+    const fname = 'ADCE-cycle-' + (d.uid || 'slip') + '.png', dl = () => { const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = fname; a.click(); };
+    $id('cs-x').onclick = () => m.remove();
+    $id('cs-dl').onclick = dl;
+    $id('cs-share').onclick = async () => {
+      try {
+        const blob = await new Promise(r => cv.toBlob(r, 'image/png')), file = new File([blob], fname, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
+        if (navigator.share) { await navigator.share({ text }); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+      await copyText(text); dl(); showToast('Image saved and message copied. Paste it in your team chat');
+    };
   };
 
   // ── Lock page: lock an active cycle, or lock free balance ──
@@ -3172,7 +3232,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     if (!(amt >= 5 && amt <= 5000)) return showToast('⚠️ Amount must be between $5 and $5000');
     if (amt > (state.freeDeposit || 0)) return showToast('⚠️ Free balance is only ' + money(state.freeDeposit));
     ask('Lock ' + money(amt) + ' for ' + days + ' days?', 'A new cycle of <b>' + money(amt) + '</b> starts with <b>+' + b + '%</b> reward bonus. The principal <b>cannot be withdrawn until the lock ends</b>. This cannot be undone.', 'Lock and start', async () => {
-      try { await api('POST', 'cycle', { principal: amt, lock_days: days }); showToast('🔒 Locked ' + money(amt) + ' for ' + days + ' days'); await refreshLive(); await loadTasks(); refreshAll(); } catch (e) { showToast('⚠️ ' + e.message); } });
+      try { const cr = await api('POST', 'cycle', { principal: amt, lock_days: days }); showToast('🔒 Locked ' + money(amt) + ' for ' + days + ' days'); await refreshLive(); await loadTasks(); refreshAll(); window.showCycleSlip(cr && cr.cycle); } catch (e) { showToast('⚠️ ' + e.message); } });
   };
 
   // ── Withdraw: choose Earnings or free Deposit ──
@@ -3206,7 +3266,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   };
 
   // ── Forgot password with email OTP ──
-  const _sam = window.setAuthMode; window.setAuthMode = function (m) { _sam(m); const f = $id('forgot-link'); if (f) f.style.display = m === 'login' ? 'block' : 'none'; };
+  const _sam = window.setAuthMode; window.setAuthMode = function (m) { _sam(m); const f = $id('forgot-link'); if (f) f.style.display = m === 'login' ? 'block' : 'none'; const fe = $id('f-email'); if (fe) fe.placeholder = m === 'login' ? 'Email or User ID' : 'Email'; };
   window.openForgot = function () {
     if ($id('fp-modal')) return;
     const m = document.createElement('div'); m.id = 'fp-modal'; m.style.cssText = 'position:fixed;inset:0;z-index:1300;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
@@ -3227,8 +3287,8 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
         try { const r = await api('POST', 'auth/reset', { email, otp, password: pw }); step3(r, pw); } catch (e) { b.disabled = false; err(e.message); } };
     }
     function step3(r, pw) {
-      const sl = r.slip, text = 'ADCE Password Reset Slip\nUser Name: ' + sl.name + '\nEmail: ' + sl.email + '\nNew Password: ' + pw + '\nReferral code: ' + sl.ref_code + '\nDate: ' + sl.date;
-      m.innerHTML = '<div class="auth-card"><div style="text-align:center;font-size:40px">✅</div><div style="text-align:center;font-size:19px;font-weight:700;margin:6px 0 14px">Password Reset Successful</div><div class="row"><span>User Name</span><b>' + esc(sl.name) + '</b></div><div class="row"><span>Email</span><b>' + esc(sl.email) + '</b></div><div class="row"><span>New Password</span><b>' + esc(pw) + '</b></div><div class="row"><span>Date</span><b>' + esc(sl.date) + '</b></div><div style="font-size:11.5px;margin:10px 0;color:' + (r.emailed ? 'var(--green)' : 'var(--amber)') + '">' + (r.emailed ? '📧 This slip was also sent to your email (without the password, for your security).' : '⚠️ We could not email the slip. Please save this one.') + '</div><button class="big-btn" id="sp-copy" style="margin-bottom:8px">Copy Details</button><button class="big-btn" id="sp-dl" style="margin-bottom:8px;background:var(--card2);box-shadow:none;color:var(--text)">Download Slip</button><button class="big-btn" id="sp-go">Go to Login</button></div>';
+      const sl = r.slip, text = 'ADCE Password Reset Slip\nUser Name: ' + sl.name + '\nUser ID: ' + (sl.uid || '') + '\nEmail: ' + sl.email + '\nNew Password: ' + pw + '\nReferral code: ' + sl.ref_code + '\nDate: ' + sl.date;
+      m.innerHTML = '<div class="auth-card"><div style="text-align:center;font-size:40px">✅</div><div style="text-align:center;font-size:19px;font-weight:700;margin:6px 0 14px">Password Reset Successful</div><div class="row"><span>User Name</span><b>' + esc(sl.name) + '</b></div><div class="row"><span>User ID</span><b>' + esc(sl.uid || '—') + '</b></div><div class="row"><span>Email</span><b>' + esc(sl.email) + '</b></div><div class="row"><span>New Password</span><b>' + esc(pw) + '</b></div><div class="row"><span>Date</span><b>' + esc(sl.date) + '</b></div><div style="font-size:11.5px;margin:10px 0;color:' + (r.emailed ? 'var(--green)' : 'var(--amber)') + '">' + (r.emailed ? '📧 This slip was also sent to your email (without the password, for your security).' : '⚠️ We could not email the slip. Please save this one.') + '</div><button class="big-btn" id="sp-copy" style="margin-bottom:8px">Copy Details</button><button class="big-btn" id="sp-dl" style="margin-bottom:8px;background:var(--card2);box-shadow:none;color:var(--text)">Download Slip</button><button class="big-btn" id="sp-go">Go to Login</button></div>';
       $id('sp-copy').onclick = async () => { try { await navigator.clipboard.writeText(text); showToast('Copied'); } catch (e) {} };
       $id('sp-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'ADCE-reset-slip.txt'; a.click(); };
       $id('sp-go').onclick = () => { m.remove(); setAuthMode('login'); $id('f-email').value = sl.email; $id('f-pass').value = ''; };

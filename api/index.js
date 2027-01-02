@@ -267,11 +267,21 @@ R['POST referrer'] = async (req, res, b) => {
   return send(res, 200, data ? { valid: true, name: data.name } : { valid: false });
 };
 R['POST login'] = async (req, res, b) => {
-  const { data, error } = await anon().auth.signInWithPassword({ email: b.email, password: b.password });
-  if (error) return send(res, 401, { error: 'Incorrect email or password' });
+  // Accepts an email or a User ID (ADCE123456). Same error for every failure so IDs and emails cannot be probed.
+  const BAD = { error: 'Incorrect email/User ID or password' };
+  let email = String(b.email || '').trim();
+  if (email && !email.includes('@')) {
+    const id = email.replace(/[-\s]/g, '').toUpperCase();
+    if (!/^ADCE\d{4,10}$/.test(id)) return send(res, 401, BAD);
+    const { data: ur } = await sb.from('users').select('email').eq('uid_code', id).maybeSingle();
+    if (!ur || !ur.email) return send(res, 401, BAD);
+    email = ur.email;
+  }
+  const { data, error } = await anon().auth.signInWithPassword({ email, password: b.password });
+  if (error) return send(res, 401, BAD);
   const st = await userStatus(data.user.id);
   if (st !== 'active') return send(res, 403, { error: 'Your account is ' + st + '. Please contact support.' });
-  return send(res, 200, { token: data.session.access_token, refresh: data.session.refresh_token });
+  return send(res, 200, { token: data.session.access_token, refresh: data.session.refresh_token, email });
 };
 R['GET me'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -778,7 +788,7 @@ R['POST auth/reset'] = async (req, res, b) => {
   if (!row || new Date(row.expires_at) < new Date()) return send(res, 400, { error: 'Code expired. Request a new one.' });
   if (row.attempts >= 5) return send(res, 429, { error: 'Too many wrong attempts. Request a new code.' });
   if (!safeEq(otpHash(email, otp), row.code_hash)) { await sb.from('password_otps').update({ attempts: row.attempts + 1 }).eq('id', row.id); audit('user:' + email, 'password.otp_failed', null); return send(res, 400, { error: 'Wrong code' }); }
-  const { data: usr } = await sb.from('users').select('id,name,ref_code,created_at').eq('email', email).maybeSingle();
+  const { data: usr } = await sb.from('users').select('id,name,ref_code,uid_code,created_at').eq('email', email).maybeSingle();
   if (!usr) return send(res, 400, { error: 'Account not found' });
   const { error } = await sb.auth.admin.updateUserById(usr.id, { password: pw });
   if (error) return send(res, 400, { error: error.message });
@@ -787,10 +797,10 @@ R['POST auth/reset'] = async (req, res, b) => {
   const when = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' }) + ' IST';
   let emailed = true;
   try {
-    await sendMail(email, 'ADCE password changed - your slip', '<div style="font-family:Arial,sans-serif;max-width:440px"><h2 style="margin:0 0 8px">ADCE Password Reset Slip</h2><table cellpadding="6" style="border-collapse:collapse;width:100%"><tr><td>User name</td><td><b>' + escH(usr.name) + '</b></td></tr><tr><td>Email</td><td><b>' + escH(email) + '</b></td></tr><tr><td>Referral code</td><td><b>' + escH(usr.ref_code) + '</b></td></tr><tr><td>Password</td><td><b>Changed successfully</b></td></tr><tr><td>Date</td><td><b>' + escH(when) + '</b></td></tr></table><p style="color:#666;font-size:12px">For your security the password itself is never sent by email. If this was not you, reset it again and contact support.</p></div>',
-      'ADCE Password Reset Slip\nUser name: ' + usr.name + '\nEmail: ' + email + '\nReferral code: ' + usr.ref_code + '\nPassword: changed successfully\nDate: ' + when);
+    await sendMail(email, 'ADCE password changed - your slip', '<div style="font-family:Arial,sans-serif;max-width:440px"><h2 style="margin:0 0 8px">ADCE Password Reset Slip</h2><table cellpadding="6" style="border-collapse:collapse;width:100%"><tr><td>User name</td><td><b>' + escH(usr.name) + '</b></td></tr><tr><td>User ID</td><td><b>' + escH(usr.uid_code) + '</b></td></tr><tr><td>Email</td><td><b>' + escH(email) + '</b></td></tr><tr><td>Referral code</td><td><b>' + escH(usr.ref_code) + '</b></td></tr><tr><td>Password</td><td><b>Changed successfully</b></td></tr><tr><td>Date</td><td><b>' + escH(when) + '</b></td></tr></table><p style="color:#666;font-size:12px">For your security the password itself is never sent by email. If this was not you, reset it again and contact support.</p></div>',
+      'ADCE Password Reset Slip\nUser name: ' + usr.name + '\nUser ID: ' + usr.uid_code + '\nEmail: ' + email + '\nReferral code: ' + usr.ref_code + '\nPassword: changed successfully\nDate: ' + when);
   } catch (e) { emailed = false; }
-  return send(res, 200, { ok: true, emailed, slip: { name: usr.name, email, ref_code: usr.ref_code, date: when } });
+  return send(res, 200, { ok: true, emailed, slip: { name: usr.name, uid: usr.uid_code, email, ref_code: usr.ref_code, date: when } });
 };
 
 R['POST admin/close-auto'] = async (req, res) => {
