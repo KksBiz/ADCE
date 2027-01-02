@@ -3465,7 +3465,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     let sub = await r.pushManager.getSubscription();
     if (sub) { try { const cur = new Uint8Array(sub.options.applicationServerKey || []); const want = b64(key); if (cur.length !== want.length || cur.some((v, i) => v !== want[i])) { await sub.unsubscribe(); sub = null; } } catch (e) {} }
     if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
-    await api('POST', 'push/subscribe', { subscription: sub.toJSON(), prefs: prefsFromUI(), silent: !prompt });
+    await api('POST', 'push/subscribe', { subscription: sub.toJSON(), silent: !prompt });   // no prefs here: the server keeps the saved ones (or uses the defaults)
     setFlag(true); attachedTok = tok(); return true;
   }
   async function unsubscribe() {
@@ -3532,6 +3532,37 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     attachedTok = t;   // one attempt per login (no retry loop)
     if (supported && !inTelegram && hasFlag() && Notification.permission === 'granted') { try { await subscribe(false); } catch (e) {} }
   }, 3000);
+
+  // ── First login: ask once whether to turn phone alerts on ──
+  const askKey = u => 'adce_push_asked_' + u;
+  const myUid = () => { const e = $('profile-uid'); const t = e ? e.textContent.trim() : ''; return /^ADCE\d+$/i.test(t) ? t : ''; };
+  let askBusy = false;
+  function askCard(uid) {
+    if ($('pn-ask')) return;
+    const m = document.createElement('div'); m.id = 'pn-ask'; m.className = 'notice-ov'; m.setAttribute('role', 'dialog');
+    m.innerHTML = '<div class="notice-card" style="text-align:center"><div style="font-size:38px">🔔</div><div style="font-size:17px;font-weight:700;margin:8px 0 6px">Turn on phone alerts?</div>'
+      + '<div style="font-size:13px;line-height:1.6;color:var(--muted)">Get an alert when income, deposits or withdrawals change, even when ADCE is closed. You can turn this off any time in Notifications.</div>'
+      + '<button class="big-btn" id="pn-ask-on" style="margin-top:16px">Turn on</button><button class="big-btn" id="pn-ask-no" style="margin-top:8px;background:transparent;box-shadow:none;color:var(--muted)">Not now</button></div>';
+    document.body.appendChild(m);
+    const done = () => { try { localStorage.setItem(askKey(uid), '1'); } catch (e) {} m.remove(); };
+    $('pn-ask-no').onclick = done;
+    $('pn-ask-on').onclick = async () => { const b = $('pn-ask-on'); b.disabled = true; try { await subscribe(true); toast('✅ Phone notifications are on.'); } catch (e) { toast('⚠️ ' + e.message); } done(); try { refresh(); } catch (e) {} };
+  }
+  setInterval(async () => {
+    if (askBusy || !supported || inTelegram || !tok() || $('pn-ask')) return;
+    const a = $('auth-screen'); if (a && a.style.display !== 'none') return;
+    if ($('slip-modal') || $('cyc-slip') || $('notice-ov')) return;          // let the welcome slip finish first
+    const uid = myUid(); if (!uid) return;
+    try { if (localStorage.getItem(askKey(uid))) return; } catch (e) { return; }
+    if (isIOS && !standalone) return;                                         // iPhone needs Add to Home Screen first
+    if (Notification.permission === 'denied') return;
+    askBusy = true;
+    try {
+      let on = false;
+      if (Notification.permission === 'granted') { const sub = await curSub(); if (sub) { try { on = !!(await api('GET', 'push/status?endpoint=' + encodeURIComponent(sub.endpoint))).subscribed; } catch (e) { on = true; } } }
+      if (on) { try { localStorage.setItem(askKey(uid), '1'); } catch (e) {} } else askCard(uid);
+    } finally { askBusy = false; }
+  }, 3500);
 
   // open the right page when a notification is tapped
   const openUrl = u => { try { const p = new URL(u, location.origin).searchParams.get('p'); if (p && $('pg-' + p) && tok()) switchPage(p); } catch (e) {} };
