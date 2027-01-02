@@ -554,14 +554,20 @@ input:checked+.toggle-track::before{transform:translateX(21px);}
 .toast{
   position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(80px);
   background:rgba(19,31,53,0.97);border:0.5px solid var(--border2);
-  color:var(--text);font-size:13px;font-weight:500;
-  padding:11px 22px;border-radius:30px;z-index:9999;
+  color:var(--text);font-size:13px;font-weight:500;line-height:1.45;text-align:center;
+  padding:11px 18px;border-radius:18px;z-index:9999;
+  width:max-content;max-width:min(92vw,420px);box-sizing:border-box;
   transition:transform 0.3s cubic-bezier(0.34,1.56,0.64,1),opacity 0.3s;
-  opacity:0;white-space:nowrap;
+  opacity:0;white-space:normal;overflow-wrap:anywhere;pointer-events:none;
   box-shadow:0 10px 40px rgba(0,0,0,0.6);
   backdrop-filter:blur(10px);
 }
-.toast.show{transform:translateX(-50%) translateY(0);opacity:1;}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1;pointer-events:auto;}
+.notice-ov{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:22px}
+.notice-card{width:100%;max-width:360px;background:var(--card);border:1px solid var(--border2);border-radius:20px;padding:22px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.6);overflow:hidden;position:relative}
+.notice-msg{font-size:14px;line-height:1.6;color:var(--text);overflow-wrap:anywhere}
+.notice-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:linear-gradient(90deg,#3b82f6,#22d3ee);transform-origin:left;animation:noticebar 7s linear forwards}
+@keyframes noticebar{to{transform:scaleX(0)}}
 
 /* ─── POOL BANNER ─── */
 .pool-banner{
@@ -1945,18 +1951,19 @@ function updateHomeDashboard() {
   document.getElementById('cap-fill').style.width = capPct + '%';
   // Update score ring
   const arc = document.getElementById('score-arc');
-  const totalScore = Math.round((state.scores.accuracy * 0.4) + (state.scores.confidence * 0.3) + (state.scores.participation * 0.3));
+  const S = state.scores, nz = v => Number(v) || 0, dash = v => (v == null ? '—' : v);
+  const totalScore = Math.round((nz(S.accuracy) * 0.4) + (nz(S.confidence) * 0.3) + (nz(S.participation) * 0.3));
   if (arc) {
     const circ = 201.1;
     arc.setAttribute('stroke-dashoffset', (circ * (1 - totalScore/100)).toFixed(1));
   }
-  document.getElementById('total-score').textContent = totalScore;
-  document.getElementById('bar-acc').style.width = state.scores.accuracy + '%';
-  document.getElementById('val-acc').textContent = state.scores.accuracy;
-  document.getElementById('bar-conf').style.width = state.scores.confidence + '%';
-  document.getElementById('val-conf').textContent = state.scores.confidence;
-  document.getElementById('bar-part').style.width = state.scores.participation + '%';
-  document.getElementById('val-part').textContent = state.scores.participation;
+  document.getElementById('total-score').textContent = S.none ? '—' : totalScore;
+  document.getElementById('bar-acc').style.width = nz(S.accuracy) + '%';
+  document.getElementById('val-acc').textContent = dash(S.accuracy);
+  document.getElementById('bar-conf').style.width = nz(S.confidence) + '%';
+  document.getElementById('val-conf').textContent = dash(S.confidence);
+  document.getElementById('bar-part').style.width = nz(S.participation) + '%';
+  document.getElementById('val-part').textContent = dash(S.participation);
 }
 
 function toggleLock(btn, days, pct) {
@@ -2093,11 +2100,23 @@ function renderInsights() {
 
 // ══ TOAST ══
 function showToast(msg) {
+  msg = String(msg == null ? '' : msg);
+  if (msg.length > 90) return showNotice(msg);          // long or important text: centered popup that closes itself
   const t = document.getElementById('toast-msg');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(t._timer);
-  t._timer = setTimeout(() => t.classList.remove('show'), 2600);
+  t._timer = setTimeout(() => t.classList.remove('show'), Math.min(5000, Math.max(2600, msg.length * 55)));
+  t.onclick = () => { clearTimeout(t._timer); t.classList.remove('show'); };
+}
+function showNotice(msg) {
+  const old = document.getElementById('notice-ov'); if (old) { clearTimeout(old._t); old.remove(); }
+  const ov = document.createElement('div'); ov.id = 'notice-ov'; ov.className = 'notice-ov'; ov.setAttribute('role', 'alertdialog');
+  ov.innerHTML = '<div class="notice-card"><div class="notice-msg"></div><button class="big-btn" style="margin-top:16px;padding:12px 0">OK</button><div class="notice-bar"></div></div>';
+  ov.querySelector('.notice-msg').textContent = msg;
+  const close = () => { clearTimeout(ov._t); ov.remove(); };
+  ov.querySelector('button').onclick = close; ov.onclick = e => { if (e.target === ov) close(); };
+  document.body.appendChild(ov); ov._t = setTimeout(close, 7000);
 }
 
 // ══ AUTO BOT ══
@@ -2753,16 +2772,16 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       if (reg) showSlip({ name: $id('f-name').value.trim(), uid: uidOf(reg.user_id), code: reg.ref_code || '' }, email, pw, go); else await go();
     } catch (e) { err(e.message); } finally { btn.disabled = false; }
   };
-  window.logout = function () { setTok(''); currentUser = null; me = null; resetBotUI(); $id('auth-screen').style.display = 'flex'; setAuthMode('login'); };
+  window.logout = function () { setTok(''); currentUser = null; me = null; window.__homeScores = null; resetBotUI(); $id('auth-screen').style.display = 'flex'; setAuthMode('login'); };
 
   // ── Load everything for the logged-in user ──
   async function refreshLive() {
     let hist, team; [me, hist, team] = await Promise.all([api('GET', 'me'), api('GET', 'history').catch(() => ({ ledger: [], deposits: [], withdrawals: [] })), api('GET', 'team').catch(() => ({ levels: {}, earned: 0 }))]);
-    window.__hist = hist; window.__team = team;
+    window.__hist = hist; window.__team = team; setTimeout(() => loadScores(true), 0);
     const act = (me.cycles || []).find(c => c.status === 'active');
     const keepExtra = state.extra, keepAmt = state.selectedAmt, keepLock = state.activeLock;
     Object.assign(state, freshState());
-    state.scores = { accuracy: 0, confidence: 0, participation: 0 }; state.extra = keepExtra; if (keepAmt) state.selectedAmt = keepAmt; state.activeLock = keepLock || null;
+    state.scores = window.__homeScores || { accuracy: null, confidence: null, participation: null, none: true }; state.extra = keepExtra; if (keepAmt) state.selectedAmt = keepAmt; state.activeLock = keepLock || null;
     const earnBal = Number(me.balances.earnings_balance || 0), depBal = Number(me.balances.deposit_balance || 0);
     state.profit = +earnBal.toFixed(2); state.depositBalance = +depBal.toFixed(2);
     state.cycleNum = (me.cycles || []).length;
@@ -2782,7 +2801,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     hist.ledger.forEach(r => { if (r.kind === 'decision_reward') return; rest.push({ t: new Date(r.created_at).getTime(), r }); });
     const merged = dayRows.map(x => ({ t: x.t, row: x.row })).concat(rest.map(x => ({ t: x.t, r: x.r }))).sort((a, b) => b.t - a.t);
     merged.forEach(m => { if (m.row) { historyData.push(m.row); return; } const r = m.r; const k = K[r.kind] || [r.kind, 'var(--muted)', '📝', 'decision']; const a = Number(r.amount);
-      const who = r.kind === 'referral_bonus' && r.from ? ' · ' + r.from.name + ' (' + r.from.uid + (r.from.level ? ', L' + r.from.level : '') + ')' : '';
+      const who = (r.kind === 'referral_bonus' || r.kind === 'activation_bonus') && r.from ? ' · ' + r.from.name + ' (' + r.from.uid + (r.kind === 'referral_bonus' && r.from.level ? ', L' + r.from.level : '') + ')' : '';
       historyData.push({ title: k[0] + who, sub: new Date(r.created_at).toLocaleString('en-GB'), amt: (a >= 0 ? '+$' : '-$') + Math.abs(a).toFixed(2), color: k[1], icon: k[2], cat: k[3] }); });
     hist.deposits.filter(d => d.status !== 'approved').forEach(d => historyData.unshift({ title: 'Deposit ' + d.status, sub: new Date(d.created_at).toLocaleString('en-GB'), amt: '$' + Number(d.amount).toFixed(2), color: 'var(--blue)', icon: '⏳', cat: 'topup' }));
     hist.withdrawals.filter(w => w.status === 'pending').forEach(w => historyData.unshift({ title: 'Withdrawal pending', sub: new Date(w.created_at).toLocaleString('en-GB'), amt: '-$' + Number(w.amount).toFixed(2), color: 'var(--red)', icon: '⏳', cat: 'withdraw' }));
@@ -3199,6 +3218,20 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       await copyText(text); dl(); showToast('Image saved and message copied. Paste it in your team chat');
     };
   };
+
+  // ── Home "AI Performance Score": live from the member's own last 30 days ──
+  let scBusy = false, scAt = 0;
+  async function loadScores(force) {
+    if (scBusy || (!force && Date.now() - scAt < 15000)) return; scBusy = true;
+    try {
+      const i = await api('GET', 'insights'); scAt = Date.now();
+      const has = i.accuracy != null;
+      window.__homeScores = has ? { accuracy: i.accuracy, confidence: i.confidence, participation: i.participation == null ? 0 : i.participation } : { accuracy: null, confidence: null, participation: null, none: true };
+      state.scores = window.__homeScores; try { refreshAll(); } catch (e) {}
+    } catch (e) {} finally { scBusy = false; }
+  }
+  window.loadScores = loadScores;
+  setInterval(() => { if (me && !document.hidden) loadScores(); }, 60000);
 
   // ── Lock page: lock an active cycle, or lock free balance ──
   const LOCKS = [[7, 5], [15, 12], [30, 25], [60, 50]];

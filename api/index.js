@@ -67,12 +67,14 @@ async function openTasksFor(uid, left) {
   for (let i = 0; mixed.length < left; i++) { let any = false; for (const k of keys) { if (by[k][i]) { any = true; if (mixed.length < left) mixed.push(by[k][i]); } } if (!any) break; }
   return mixed;
 }
+// The lock bonus only counts while the lock is running (lock_until in the future).
+const lockPct = c => (c && c.lock_until && new Date(c.lock_until).getTime() > Date.now() ? Number(c.lock_bonus_pct || 0) : 0);
 // Works out today's income for a user. Pure calculation, nothing is written.
 async function computeDay(uid) {
   const day = todayUTC();
   const [{ data: u }, { data: cycles }, lim, { data: decs }, { data: led }] = await Promise.all([
     sb.from('users').select('auto_bot').eq('id', uid).single(),
-    sb.from('cycles').select('id,principal,cap,earned,lock_bonus_pct').eq('user_id', uid).eq('status', 'active').order('created_at'),
+    sb.from('cycles').select('id,principal,cap,earned,lock_bonus_pct,lock_until').eq('user_id', uid).eq('status', 'active').order('created_at'),
     sb.rpc('daily_limit', { p_user: uid }),
     sb.from('decisions').select('id,task_id,answer,confidence').eq('user_id', uid).gte('submitted_at', dayStart().toISOString()),
     sb.from('ledger').select('amount,note').eq('user_id', uid).like('note', 'daily:' + day + ':%')]);
@@ -92,7 +94,7 @@ async function computeDay(uid) {
   out.qs = out.pending.map(d => { const c = cnt[d.task_id] || {}, top = Object.keys(c).sort((a, b) => c[b] - c[a])[0]; const acc = Number(top) === d.answer ? 100 : 30; const q = acc / 100 * d.confidence / 100; const jit = 1 + JITTER * (2 * rnd01('q', d.id) - 1); return { id: d.id, acc, q, rate: lo + (hi - lo) * Math.min(1, q * df * jit) }; });
   out.qs.forEach(x => { out.accN++; out.accSum += x.acc; if (x.acc >= 100) out.match++; });
   out.per = out.cycles.map(c => {
-    let amt = out.qs.reduce((a, x) => a + Number(c.principal) * x.rate / 100 / N, 0) * (1 + Number(c.lock_bonus_pct || 0) / 100);
+    let amt = out.qs.reduce((a, x) => a + Number(c.principal) * x.rate / 100 / N, 0) * (1 + lockPct(c) / 100);
     amt = Math.max(0, Math.min(r6(amt), r6(Number(c.cap) - Number(c.earned))));
     return { cycle: c, amount: r6(amt) };
   });
@@ -412,8 +414,8 @@ R['GET history'] = async (req, res) => {
     sb.from('gateway_payments').select('amount,status,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(30)]);
   const gmap = { finished: 'approved', failed: 'rejected', expired: 'rejected', refunded: 'rejected' };
   const gw = (g.data || []).map(x => ({ amount: x.amount, status: gmap[x.status] || 'pending', tx_hash: 'Crypto payment', created_at: x.created_at }));
-  const src = await sourceInfo(u.id, (l.data || []).filter(x => x.kind === 'referral_bonus').map(x => x.ref_id));
-  const ledger = (l.data || []).map(x => { const o = { kind: x.kind, amount: x.amount, note: x.note, created_at: x.created_at }; if (x.kind === 'referral_bonus') o.from = src[x.ref_id] || null; return o; });
+  const src = await sourceInfo(u.id, (l.data || []).filter(x => x.kind === 'referral_bonus' || x.kind === 'activation_bonus').map(x => x.ref_id));
+  const ledger = (l.data || []).map(x => { const o = { kind: x.kind, amount: x.amount, note: x.note, created_at: x.created_at }; if (x.kind === 'referral_bonus' || x.kind === 'activation_bonus') o.from = src[x.ref_id] || null; return o; });
   // Real totals for the wallet cards on the History page (over ALL records, not just the rows listed above).
   const t0 = dayStart().getTime(), wk = Date.now() - 7 * 864e5;
   const [al, ad, aw, ac, aq, dc] = await Promise.all([
@@ -545,10 +547,10 @@ R['POST admin/close'] = async (req, res, b) => { audit(actorOf(req), 'task.close
   for (const d of decs) {
     if (done.has(d.id)) continue;
     const accuracy = d.answer === maj ? 100 : 30;
-    const { data: cyc } = await sb.from('cycles').select('id,lock_bonus_pct,cap,earned').eq('user_id', d.user_id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
+    const { data: cyc } = await sb.from('cycles').select('id,lock_bonus_pct,lock_until,cap,earned').eq('user_id', d.user_id).eq('status', 'active').order('created_at').limit(1).maybeSingle();
     let reward = 0;
     if (cyc) {
-      reward = +(task.value_per_decision * accuracy / 100 * d.confidence / 100 * (1 + cyc.lock_bonus_pct / 100)).toFixed(6);
+      reward = +(task.value_per_decision * accuracy / 100 * d.confidence / 100 * (1 + lockPct(cyc) / 100)).toFixed(6);
       reward = Math.max(0, Math.min(reward, +(Number(cyc.cap) - Number(cyc.earned)).toFixed(6)));   // never pay past the 2x cap: pay only what is left
       const { error } = await sb.from('ledger').insert({ user_id: d.user_id, kind: 'decision_reward', amount: reward, ref_id: d.id, cycle_id: cyc.id });
       if (error && /not funded/.test(error.message)) { stopped = 'Not enough verified client revenue; remaining decisions are unpaid (run close again after more revenue arrives)'; break; }
