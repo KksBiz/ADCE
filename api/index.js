@@ -50,6 +50,11 @@ const BOT_FEE = 25;
 // q = accuracy/100 x confidence/100 (accuracy 100 if the answer matches the crowd majority, else 30).
 // All N decisions done -> the whole day is credited to the Earnings wallet in ONE entry. Still blocked unless funded by verified client revenue.
 const RATE = { manual: [0.3, 0.5], bot: [0.5, 1.0] };
+// Daily income varies: a stable pseudo-random factor per member, per day (and a small jitter per decision). Stable inside a day so a preview always matches the credit.
+// The rate always stays inside the band (manual 0.3-0.5%, bot 0.5-1%); the luck factor only moves it up or down inside it. Salt keeps it unpredictable.
+const rnd01 = (...parts) => { const h = crypto.createHash('sha256').update((process.env.INCOME_SEED || process.env.ADMIN_KEY || 'adce') + '|' + parts.join('|')).digest(); return h.readUInt32BE(0) / 4294967296; };
+const DAY_FACTOR = [0.15, 1.0], JITTER = 0.12;   // day luck scales the quality score between 15% and 100%; +-12% per decision
+const dayFactor = (uid, day) => DAY_FACTOR[0] + (DAY_FACTOR[1] - DAY_FACTOR[0]) * rnd01('day', uid, day);
 const r6 = x => +Number(x).toFixed(6);
 const dayStart = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); return d; };
 async function openTasksFor(uid, left) {
@@ -71,19 +76,21 @@ async function computeDay(uid) {
     sb.rpc('daily_limit', { p_user: uid }),
     sb.from('decisions').select('id,task_id,answer,confidence').eq('user_id', uid).gte('submitted_at', dayStart().toISOString()),
     sb.from('ledger').select('amount,note').eq('user_id', uid).like('note', 'daily:' + day + ':%')]);
-  const N = lim.data || 0, out = { day, N, done: (decs || []).length, cycles: cycles || [], pending: [], per: [], total: 0, credited: 0, band: (u && u.auto_bot) ? RATE.bot : RATE.manual };
+  const N = lim.data || 0, out = { day, N, done: (decs || []).length, cycles: cycles || [], pending: [], per: [], total: 0, credited: 0, accN: 0, accSum: 0, match: 0, band: (u && u.auto_bot) ? RATE.bot : RATE.manual };
   out.credited = r6((led || []).reduce((a, r) => a + Number(r.amount), 0)); out.ledgerNotes = (led || []).map(r => r.note);
   if (!decs || !decs.length || !N || !out.cycles.length) return out;
-  const [{ data: sc }, { data: tk }] = await Promise.all([sb.from('decision_scores').select('decision_id').in('decision_id', decs.map(d => d.id)),
+  const [{ data: sc }, { data: tk }] = await Promise.all([sb.from('decision_scores').select('decision_id,accuracy').in('decision_id', decs.map(d => d.id)),
     sb.from('decision_tasks').select('id,auto').in('id', [...new Set(decs.map(d => d.task_id))])]);
   const scored = new Set((sc || []).map(x => x.decision_id));
+  (sc || []).forEach(x => { out.accN++; out.accSum += Number(x.accuracy); if (Number(x.accuracy) >= 100) out.match++; });
   const auto = new Set((tk || []).filter(t => t.auto).map(t => t.id));
   out.pending = decs.filter(d => auto.has(d.task_id) && !scored.has(d.id));
   if (!out.pending.length) return out;
   const { data: all } = await sb.from('decisions').select('task_id,answer').in('task_id', [...new Set(out.pending.map(d => d.task_id))]).limit(20000);
   const cnt = {}; (all || []).forEach(a => { cnt[a.task_id] = cnt[a.task_id] || {}; cnt[a.task_id][a.answer] = (cnt[a.task_id][a.answer] || 0) + 1; });
-  const [lo, hi] = out.band;
-  out.qs = out.pending.map(d => { const c = cnt[d.task_id] || {}, top = Object.keys(c).sort((a, b) => c[b] - c[a])[0]; const acc = Number(top) === d.answer ? 100 : 30; const q = acc / 100 * d.confidence / 100; return { id: d.id, acc, q, rate: lo + (hi - lo) * q }; });
+  const [lo, hi] = out.band, df = dayFactor(uid, day);
+  out.qs = out.pending.map(d => { const c = cnt[d.task_id] || {}, top = Object.keys(c).sort((a, b) => c[b] - c[a])[0]; const acc = Number(top) === d.answer ? 100 : 30; const q = acc / 100 * d.confidence / 100; const jit = 1 + JITTER * (2 * rnd01('q', d.id) - 1); return { id: d.id, acc, q, rate: lo + (hi - lo) * Math.min(1, q * df * jit) }; });
+  out.qs.forEach(x => { out.accN++; out.accSum += x.acc; if (x.acc >= 100) out.match++; });
   out.per = out.cycles.map(c => {
     let amt = out.qs.reduce((a, x) => a + Number(c.principal) * x.rate / 100 / N, 0) * (1 + Number(c.lock_bonus_pct || 0) / 100);
     amt = Math.max(0, Math.min(r6(amt), r6(Number(c.cap) - Number(c.earned))));
@@ -164,7 +171,7 @@ async function settleAndInfo(uid, force) {
 async function todayInfo(uid, pre) {
   const d = pre || await computeDay(uid); const allDone = d.N > 0 && d.done >= d.N;
   const credited = d.credited, est = d.pending.length ? d.total : 0;
-  return { done: d.done, limit: d.N, estimate: r6(credited + est), credited, band: d.band, state: credited > 0 && !d.pending.length ? 'credited' : (allDone ? 'unfunded' : 'working') };
+  return { done: d.done, limit: d.N, estimate: r6(credited + est), credited, band: d.band, accuracy: d.accN ? Math.round(d.accSum / d.accN) : null, matched: d.match, judged: d.accN, state: credited > 0 && !d.pending.length ? 'credited' : (allDone ? 'unfunded' : 'working') };
 }
 // Bot: one step = submit one open task (taken from the END of the user's task list so manual play is not disturbed)
 async function botStep(uid) {
@@ -329,7 +336,7 @@ R['POST withdraw'] = async (req, res, b) => {
   if (error) return send(res, 400, { error: error.message });
   await sb.from('withdrawal_requests').insert({ user_id: u.id, wallet: b.wallet, amount, address });
   audit('user:' + u.email, 'withdrawal.request', { amount, wallet: b.wallet });
-  return send(res, 200, { ok: true, note: b.wallet === 'deposit' ? 'Withdrawal request recorded. Active packages that are no longer fully backed by your deposit were closed. The admin will send the payout' : 'Withdrawal request recorded; the admin will send the payout' });
+  return send(res, 200, { ok: true, note: b.wallet === 'deposit' ? 'Withdrawal request recorded. Active cycles that are no longer fully backed by your deposit were closed. The admin will send the payout' : 'Withdrawal request recorded; the admin will send the payout' });
 };
 R['POST change-password'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -346,7 +353,7 @@ R['POST bot/purchase'] = async (req, res) => {
   const bal = await balances(u.id);
   const { data: act } = await sb.from('cycles').select('principal').eq('user_id', u.id).eq('status', 'active');
   const committed = (act || []).reduce((s, c) => s + Number(c.principal), 0);
-  if (Number(bal.deposit_balance) - committed < BOT_FEE) return send(res, 400, { error: 'You need $' + BOT_FEE + ' of free deposit balance (not in an active package) to buy the bot' });
+  if (Number(bal.deposit_balance) - committed < BOT_FEE) return send(res, 400, { error: 'You need $' + BOT_FEE + ' of free deposit balance (not in an active cycle) to buy the bot' });
   const { error } = await sb.from('ledger').insert({ user_id: u.id, kind: 'bot_fee', amount: -BOT_FEE, note: 'Auto Decision Bot' });
   if (error) return send(res, 400, { error: error.message });
   await sb.from('users').update({ auto_bot: true, bot_enabled: true }).eq('id', u.id);
@@ -391,13 +398,66 @@ R['GET history'] = async (req, res) => {
     sb.from('ledger').select('kind,amount,note,ref_id,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(100),
     sb.from('deposit_requests').select('amount,status,tx_hash,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50),
     sb.from('withdrawal_requests').select('amount,status,wallet,address,tx_hash,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50),
-    sb.from('cycles').select('principal,lock_days,status,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50),
+    sb.from('cycles').select('principal,lock_days,lock_bonus_pct,lock_until,status,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(50),
     sb.from('gateway_payments').select('amount,status,created_at').eq('user_id', u.id).order('created_at', { ascending: false }).limit(30)]);
   const gmap = { finished: 'approved', failed: 'rejected', expired: 'rejected', refunded: 'rejected' };
   const gw = (g.data || []).map(x => ({ amount: x.amount, status: gmap[x.status] || 'pending', tx_hash: 'Crypto payment', created_at: x.created_at }));
   const src = await sourceInfo(u.id, (l.data || []).filter(x => x.kind === 'referral_bonus').map(x => x.ref_id));
   const ledger = (l.data || []).map(x => { const o = { kind: x.kind, amount: x.amount, note: x.note, created_at: x.created_at }; if (x.kind === 'referral_bonus') o.from = src[x.ref_id] || null; return o; });
-  return send(res, 200, { ledger, deposits: (d.data || []).concat(gw).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), withdrawals: w.data || [], packages: c.data || [] });
+  // Real totals for the wallet cards on the History page (over ALL records, not just the rows listed above).
+  const t0 = dayStart().getTime(), wk = Date.now() - 7 * 864e5;
+  const [al, ad, aw, ac, aq, dc] = await Promise.all([
+    sb.from('ledger').select('kind,amount,created_at').eq('user_id', u.id).limit(50000),
+    sb.from('deposit_requests').select('amount,status').eq('user_id', u.id).limit(5000),
+    sb.from('withdrawal_requests').select('amount,status').eq('user_id', u.id).limit(5000),
+    sb.from('cycles').select('principal,lock_days,lock_until,status,earned,cap').eq('user_id', u.id).limit(5000),
+    sb.from('gateway_payments').select('amount,status').eq('user_id', u.id).limit(5000),
+    sb.from('decisions').select('id', { count: 'exact', head: true }).eq('user_id', u.id)]);
+  const kinds = {}; (al.data || []).forEach(x => { const o = kinds[x.kind] = kinds[x.kind] || { sum: 0, count: 0, today: 0, week: 0 }, a = Number(x.amount), t = new Date(x.created_at).getTime(); o.sum += a; o.count++; if (t >= t0) o.today += a; if (t >= wk) o.week += a; });
+  Object.values(kinds).forEach(o => { o.sum = r6(o.sum); o.today = r6(o.today); o.week = r6(o.week); });
+  const grp = (rows, f) => { const o = {}; rows.forEach(x => { const k = f(x); o[k] = o[k] || { sum: 0, count: 0 }; o[k].sum += Number(x.amount); o[k].count++; }); Object.values(o).forEach(v => { v.sum = r6(v.sum); }); return o; };
+  const gstat = { finished: 'approved', failed: 'rejected', expired: 'rejected', refunded: 'rejected' };
+  const dep = grp((ad.data || []).concat((aq.data || []).map(x => ({ amount: x.amount, status: gstat[x.status] || 'pending' }))), x => x.status);
+  const cyc = ac.data || [], now = Date.now(), act = cyc.filter(x => x.status === 'active'), lockedNow = act.filter(x => x.lock_days && x.lock_until && new Date(x.lock_until).getTime() > now);
+  const nextUnlock = lockedNow.map(x => new Date(x.lock_until).getTime()).sort((a, b) => a - b)[0] || null;
+  const totals = { kinds, decisions: dc.count || 0, deposits: dep, withdrawals: grp(aw.data || [], x => x.status),
+    cycles: { count: cyc.length, active: act.length, complete: cyc.filter(x => x.status === 'complete').length, closed: cyc.filter(x => x.status === 'closed').length, started: r6(cyc.reduce((a, x) => a + Number(x.principal), 0)), invested_now: r6(act.reduce((a, x) => a + Number(x.principal), 0)),
+      earned_now: r6(act.reduce((a, x) => a + Number(x.earned), 0)), cap_now: r6(act.reduce((a, x) => a + Number(x.cap), 0)), locked_count: lockedNow.length, locked_amount: r6(lockedNow.reduce((a, x) => a + Number(x.principal), 0)), ever_locked: cyc.filter(x => x.lock_days).length, next_unlock: nextUnlock ? new Date(nextUnlock).toISOString() : null } };
+  return send(res, 200, { ledger, deposits: (d.data || []).concat(gw).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), withdrawals: w.data || [], cycles: c.data || [], totals });
+};
+// Member insights: everything is computed from the member's own scored decisions (last 30 days).
+R['GET insights'] = async (req, res) => {
+  const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const [{ data: decs }, lim, { data: led }] = await Promise.all([
+    sb.from('decisions').select('id,task_id,confidence,submitted_at,by_bot').eq('user_id', u.id).gte('submitted_at', since).order('submitted_at', { ascending: false }).limit(5000),
+    sb.rpc('daily_limit', { p_user: u.id }),
+    sb.from('ledger').select('amount,created_at').eq('user_id', u.id).eq('kind', 'decision_reward').gte('created_at', since).limit(20000)]);
+  const D = decs || [], N = lim.data || 0;
+  const chunks = []; for (let i = 0; i < D.length; i += 150) chunks.push(D.slice(i, i + 150).map(d => d.id));
+  const tids = [...new Set(D.map(d => d.task_id))], tchunks = []; for (let i = 0; i < tids.length; i += 150) tchunks.push(tids.slice(i, i + 150));
+  const [scs, tks] = await Promise.all([Promise.all(chunks.map(c => sb.from('decision_scores').select('decision_id,accuracy,participation,reward').in('decision_id', c))), Promise.all(tchunks.map(c => sb.from('decision_tasks').select('id,category').in('id', c)))]);
+  const sc = {}; scs.forEach(r => (r.data || []).forEach(x => { sc[x.decision_id] = x; }));
+  const cat = {}; tks.forEach(r => (r.data || []).forEach(x => { cat[x.id] = x.category || 'General'; }));
+  const day = t => String(t).slice(0, 10), today = new Date().toISOString().slice(0, 10);
+  const days = []; for (let i = 6; i >= 0; i--) days.push(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
+  const per = {}; days.forEach(d => { per[d] = { day: d, decisions: 0, scored: 0, acc: 0, earned: 0 }; });
+  const cats = {}; let sAcc = 0, sConf = 0, sN = 0, bot = 0; const active = new Set();
+  D.forEach(d => {
+    const k = day(d.submitted_at); active.add(k); if (d.by_bot) bot++;
+    const s = sc[d.id];
+    if (per[k]) { per[k].decisions++; if (s) { per[k].scored++; per[k].acc += Number(s.accuracy); } }
+    if (s) { sAcc += Number(s.accuracy); sConf += Number(d.confidence); sN++; const c = cat[d.task_id] || 'General'; cats[c] = cats[c] || { name: c, n: 0, acc: 0, conf: 0 }; cats[c].n++; cats[c].acc += Number(s.accuracy); cats[c].conf += Number(d.confidence); }
+  });
+  (led || []).forEach(x => { const k = day(x.created_at); if (per[k]) per[k].earned += Number(x.amount); });
+  let streak = 0; for (let i = active.has(today) ? 0 : 1; ; i++) { const k = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); if (active.has(k)) streak++; else break; if (i > 60) break; }
+  const trend = days.map(d => ({ day: d, decisions: per[d].decisions, accuracy: per[d].scored ? Math.round(per[d].acc / per[d].scored) : null, earned: r6(per[d].earned) }));
+  const fullDays = days.filter(d => N > 0 && per[d].decisions >= N).length;
+  return send(res, 200, {
+    decisions_30d: D.length, scored_30d: sN, bot_share: D.length ? Math.round(bot / D.length * 100) : 0, streak, daily_limit: N,
+    accuracy: sN ? Math.round(sAcc / sN) : null, confidence: sN ? Math.round(sConf / sN) : null, participation: N > 0 ? Math.round(fullDays / 7 * 100) : null,
+    earned_7d: r6(trend.reduce((a, x) => a + x.earned, 0)), trend,
+    categories: Object.values(cats).map(c => ({ name: c.name, decisions: c.n, accuracy: Math.round(c.acc / c.n), confidence: Math.round(c.conf / c.n) })).sort((a, b) => b.decisions - a.decisions).slice(0, 8) });
 };
 R['GET team'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -549,7 +609,7 @@ R['GET admin/history'] = async (req, res) => {
 };
 R['POST admin/run-bots'] = async (req, res) => { const r = await settleAll(); audit(actorOf(req), 'bots.run', r); return send(res, 200, Object.assign({ ok: true, decisions: r.bot_decisions }, r)); };
 
-// ---------- Lock an existing package ----------
+// ---------- Lock an existing cycle ----------
 // ---------- NOWPayments deposits ----------
 const sortDeep = o => Array.isArray(o) ? o.map(sortDeep) : (o && typeof o === 'object') ? Object.keys(o).sort().reduce((a, k) => { a[k] = sortDeep(o[k]); return a; }, {}) : o;
 const NP_BASE = () => process.env.NOWPAYMENTS_API_URL || 'https://api.nowpayments.io/v1';
@@ -669,8 +729,8 @@ R['POST lock'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
   const days = Number(b.days); if (![7, 15, 30, 60].includes(days)) return send(res, 400, { error: 'Lock must be 7, 15, 30 or 60 days' });
   const { data: c } = await sb.from('cycles').select('*').eq('id', b.cycle_id).eq('user_id', u.id).maybeSingle();
-  if (!c || c.status !== 'active') return send(res, 404, { error: 'Active package not found' });
-  if (c.lock_until && new Date(c.lock_until) > new Date()) return send(res, 400, { error: 'This package is already locked until ' + new Date(c.lock_until).toLocaleDateString('en-GB') });
+  if (!c || c.status !== 'active') return send(res, 404, { error: 'Active cycle not found' });
+  if (c.lock_until && new Date(c.lock_until) > new Date()) return send(res, 400, { error: 'This cycle is already locked until ' + new Date(c.lock_until).toLocaleDateString('en-GB') });
   const bonus = (await sb.rpc('lock_bonus', { d: days })).data || 0;
   const { error } = await sb.from('cycles').update({ lock_days: days, lock_bonus_pct: bonus, lock_until: new Date(Date.now() + days * 864e5).toISOString() }).eq('id', c.id);
   if (error) return send(res, 400, { error: error.message });

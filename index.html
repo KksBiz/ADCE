@@ -1080,25 +1080,21 @@ textarea.auth-in{min-height:90px;resize:vertical}
     <div class="page" id="pg-history">
       <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:14px;">
 
-        <div class="two-col">
+        <div class="two-col" id="hist-cards">
           <div class="card card-sm">
-            <div class="c-label">Total Earned</div>
-            <div class="c-val green" id="hs-earn">$92.80</div>
+            <div class="c-label" id="hs-l1">Total Earned</div>
+            <div class="c-val green" id="hs-v1">$0.00</div>
+            <div class="c-sub" id="hs-s1">&nbsp;</div>
           </div>
           <div class="card card-sm">
-            <div class="c-label">Total Decisions</div>
-            <div class="c-val blue" id="hs-dec">134</div>
+            <div class="c-label" id="hs-l2">Total Decisions</div>
+            <div class="c-val blue" id="hs-v2">0</div>
+            <div class="c-sub" id="hs-s2">&nbsp;</div>
           </div>
         </div>
 
-        <!-- Filter chips -->
-        <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;" id="hist-filters">
-          <div class="chip chip-blue" style="cursor:pointer;white-space:nowrap;" onclick="filterHist('all',this)">All</div>
-          <div class="chip" style="cursor:pointer;white-space:nowrap;background:var(--card2);color:var(--muted);border:0.5px solid var(--border);" onclick="filterHist('decision',this)">Decisions</div>
-          <div class="chip" style="cursor:pointer;white-space:nowrap;background:var(--card2);color:var(--muted);border:0.5px solid var(--border);" onclick="filterHist('pool',this)">Pool</div>
-          <div class="chip" style="cursor:pointer;white-space:nowrap;background:var(--card2);color:var(--muted);border:0.5px solid var(--border);" onclick="filterHist('team',this)">Team</div>
-          <div class="chip" style="cursor:pointer;white-space:nowrap;background:var(--card2);color:var(--muted);border:0.5px solid var(--border);" onclick="filterHist('lock',this)">Lock</div>
-        </div>
+        <!-- Filter chips (built in code) -->
+        <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;" id="hist-filters"></div>
 
         <div class="card">
           <div id="hist-list"></div>
@@ -1260,7 +1256,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
               <div class="card card-sm" style="background:rgba(59,130,246,0.06);border-color:rgba(59,130,246,0.2);">
                 <div class="c-label">Avg Accuracy</div>
                 <div class="c-val blue" id="abot-avg-acc">—</div>
-                <div class="c-sub">AI optimized</div>
+                <div class="c-sub" id="abot-acc-sub">Shows after your first decision</div>
               </div>
             </div>
             <div class="prog-row">
@@ -1526,9 +1522,8 @@ const TEAM_PCT = [0.10, 0.06, 0.04, 0.03, 0.02, 0.015, 0.01, 0.008, 0.005, 0.004
 const BASE_RATE_PCT = 0.008; // 0.8% of invested per decision at perfect score
 
 function getTier(amt) {
-  for (const t of TIERS) if (amt >= t.min && amt <= t.max) return t;
-  if (amt < 5) return TIERS[0];
-  return TIERS[TIERS.length - 1];
+  // Highest tier whose minimum the amount reaches ($30 -> 5 decisions, $100 -> 10, $400 -> 20). Same rule as the server.
+  let r = TIERS[0]; for (const t of TIERS) if (amt >= t.min) r = t; return r;
 }
 
 function getTaskCount(amt) { return getTier(amt).tasks; }
@@ -2733,13 +2728,18 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     // history
     historyData.length = 0;
     const K = { decision_reward: ['Decision reward', 'var(--green)', '✅', 'decision'], referral_bonus: ['Team bonus', 'var(--amber)', '👥', 'team'], deposit: ['Deposit credited', 'var(--blue)', '💰', 'topup'], earnings_withdrawal: ['Withdrawal (earnings)', 'var(--red)', '💸', 'withdraw'], deposit_withdrawal: ['Withdrawal (deposit)', 'var(--red)', '💸', 'withdraw'],
-      activation_bonus: ['Referral bonus', 'var(--amber)', '🎁', 'team'], pool_reward: ['Team pool reward', 'var(--blue)', '🏆', 'pool'], admin_credit: ['Credit from ADCE', 'var(--green)', '🎁', 'decision'], admin_debit: ['Account adjustment', 'var(--red)', '⚖️', 'decision'],
-      deposit_refund: ['Refund to deposit wallet', 'var(--blue)', '↩️', 'topup'], deposit_debit: ['Deposit adjustment', 'var(--red)', '⚖️', 'topup'], earnings_refund: ['Withdrawal returned', 'var(--blue)', '↩️', 'withdraw'], bot_fee: ['Auto Bot fee', 'var(--red)', '🤖', 'topup'] };
+      activation_bonus: ['Referral bonus', 'var(--amber)', '🎁', 'referral'], pool_reward: ['Team pool reward', 'var(--blue)', '🏆', 'pool'], admin_credit: ['Credit from ADCE', 'var(--green)', '🎁', 'credit'], admin_debit: ['Account adjustment', 'var(--red)', '⚖️', 'credit'],
+      deposit_refund: ['Refund to deposit wallet', 'var(--blue)', '↩️', 'topup'], deposit_debit: ['Deposit adjustment', 'var(--red)', '⚖️', 'topup'], earnings_refund: ['Withdrawal returned', 'var(--blue)', '↩️', 'withdraw'], bot_fee: ['Auto Bot fee', 'var(--red)', '🤖', 'credit'] };
     hist.ledger.forEach(r => { const k = K[r.kind] || [r.kind, 'var(--muted)', '📝', 'decision']; const a = Number(r.amount);
       const who = r.kind === 'referral_bonus' && r.from ? ' · ' + r.from.name + ' (' + r.from.uid + (r.from.level ? ', L' + r.from.level : '') + ')' : '';
       historyData.push({ title: k[0] + who, sub: new Date(r.created_at).toLocaleString('en-GB'), amt: (a >= 0 ? '+$' : '-$') + Math.abs(a).toFixed(2), color: k[1], icon: k[2], cat: k[3] }); });
     hist.deposits.filter(d => d.status !== 'approved').forEach(d => historyData.unshift({ title: 'Deposit ' + d.status, sub: new Date(d.created_at).toLocaleString('en-GB'), amt: '$' + Number(d.amount).toFixed(2), color: 'var(--blue)', icon: '⏳', cat: 'topup' }));
     hist.withdrawals.filter(w => w.status === 'pending').forEach(w => historyData.unshift({ title: 'Withdrawal pending', sub: new Date(w.created_at).toLocaleString('en-GB'), amt: '-$' + Number(w.amount).toFixed(2), color: 'var(--red)', icon: '⏳', cat: 'withdraw' }));
+    (hist.cycles || []).forEach(c => {
+      const st = { active: 'Active', complete: 'Completed at 2×', closed: 'Closed' }[c.status] || c.status, at = new Date(c.created_at).toLocaleString('en-GB');
+      historyData.push({ title: 'Cycle started', sub: at + ' · ' + st, amt: '$' + Number(c.principal).toFixed(2), color: 'var(--cyan)', icon: '🔄', cat: 'cycle' });
+      if (c.lock_days) { const on = c.status === 'active' && c.lock_until && new Date(c.lock_until).getTime() > Date.now(); historyData.push({ title: 'Locked ' + c.lock_days + ' days' + (Number(c.lock_bonus_pct) ? ' (+' + Number(c.lock_bonus_pct) + '% bonus)' : ''), sub: (on ? 'Until ' : 'Released ') + (c.lock_until ? new Date(c.lock_until).toLocaleDateString('en-GB') : '') + ' · ' + (on ? 'Locked now' : 'Unlocked'), amt: '$' + Number(c.principal).toFixed(2), color: 'var(--purple)', icon: '🔒', cat: 'lock' }); }
+    });
     // team
     teamData.forEach(t => { const l = team.levels[t.l]; t.m = l ? l.active : 0; t.e = 0; });
     state.teamMembers = Object.values(team.levels).reduce((s, l) => s + l.members, 0); state.teamEarned = Number(team.earned || 0);
@@ -2946,7 +2946,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     try { const h = window.__hist, t = window.__team; H = Object.assign({ deposits: [], withdrawals: [], packages: [] }, h); T = Object.assign({ levels: {}, direct: [], total: 0, earned: 0 }, t); } catch (e) {}
   };
 
-  // ── Account status (Inactive until a package is activated) ──
+  // ── Account status (Inactive until a cycle is activated) ──
   function renderStatus() {
     const on = !!(me && me.user && me.user.activated_at);
     const chipEl = document.querySelector('.profile-chip');
@@ -2979,7 +2979,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     w.innerHTML = H.withdrawals.length ? H.withdrawals.map(r => hrow('Withdrawal (' + esc(r.wallet) + ')', dtt(r.created_at) + '<br>To ' + esc(short(r.address)) + (r.tx_hash ? '<br>Tx ' + esc(short(r.tx_hash)) : ''), '$' + Number(r.amount).toFixed(2), chip(r.status.toUpperCase(), stColor[r.status] || 'var(--muted)'))).join('') : empty('No withdrawals yet');
     const r = histCard('rc-hist', 'pg-recharge', 'Recharge History');
     const rows = [...H.deposits.map(d => ({ at: d.created_at, h: hrow('Deposit', dtt(d.created_at) + (d.tx_hash ? '<br>Tx ' + esc(short(d.tx_hash)) : ''), '$' + Number(d.amount).toFixed(2), chip(d.status.toUpperCase(), stColor[d.status] || 'var(--muted)')) })),
-      ...H.packages.map(p => ({ at: p.created_at, h: hrow('Package activation', dtt(p.created_at) + (p.lock_days ? '<br>Locked ' + p.lock_days + ' days' : '<br>No lock'), '$' + Number(p.principal).toFixed(2), chip(p.status.toUpperCase(), stColor[p.status] || 'var(--muted)')) }))].sort((a, b) => new Date(b.at) - new Date(a.at));
+      ...H.packages.map(p => ({ at: p.created_at, h: hrow('Cycle activation', dtt(p.created_at) + (p.lock_days ? '<br>Locked ' + p.lock_days + ' days' : '<br>No lock'), '$' + Number(p.principal).toFixed(2), chip(p.status.toUpperCase(), stColor[p.status] || 'var(--muted)')) }))].sort((a, b) => new Date(b.at) - new Date(a.at));
     r.innerHTML = rows.length ? rows.map(x => x.h).join('') : empty('No recharges yet');
   }
   const _ra = window.refreshAll; window.refreshAll = function () { _ra(); renderLiveLists(); };
@@ -3079,7 +3079,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     const pg = $id('pg-recharge'); if (!pg) return;
     const cards = pg.querySelectorAll('.two-col .card-sm');
     if (cards[0]) { cards[0].querySelector('.c-label').textContent = 'Free Balance'; setTxt('rc-bal', money(state.freeDeposit)); }
-    if (cards[1]) { cards[1].querySelector('.c-label').textContent = 'Active Packages'; const n = activeCycles().length; setTxt('rc-cycle', String(n)); setTxt('rc-inv', money(state.committed) + ' invested'); }
+    if (cards[1]) { cards[1].querySelector('.c-label').textContent = 'Active Cycles'; const n = activeCycles().length; setTxt('rc-cycle', String(n)); setTxt('rc-inv', money(state.committed) + ' invested'); }
     if (!$id('amt-step')) {
       const wrap = pg.querySelector('.inp-wrap'); if (!wrap) return;
       const st = document.createElement('div'); st.id = 'amt-step'; st.style.cssText = 'display:flex;align-items:center;gap:10px;margin-top:12px';
@@ -3087,12 +3087,12 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       wrap.parentNode.insertBefore(st, wrap);
       const note = document.createElement('div'); note.id = 'rc-note'; note.style.cssText = 'font-size:12px;margin-top:10px;line-height:1.6'; wrap.parentNode.appendChild(note);
       const conf = pg.querySelector('button.big-btn[onclick="doTopUp()"]');
-      if (conf) { conf.textContent = 'Activate Package →'; const dep = document.createElement('button'); dep.className = 'big-btn'; dep.id = 'rc-dep'; dep.style.cssText = 'background:var(--card2);box-shadow:none;color:var(--text);margin-bottom:0'; dep.textContent = '💰 Deposit Funds'; dep.onclick = () => depositModal(); conf.parentNode.insertBefore(dep, conf); }
+      if (conf) { conf.textContent = 'Activate Cycle →'; const dep = document.createElement('button'); dep.className = 'big-btn'; dep.id = 'rc-dep'; dep.style.cssText = 'background:var(--card2);box-shadow:none;color:var(--text);margin-bottom:0'; dep.textContent = '💰 Deposit Funds'; dep.onclick = () => depositModal(); conf.parentNode.insertBefore(dep, conf); }
     }
     const a = Number(state.selectedAmt) || 25; setTxt('amt-big', '$' + a.toLocaleString());
     const ci = $id('custom-inp'); if (ci && document.activeElement !== ci && Number(ci.value) !== a) ci.value = a;
     const free = state.freeDeposit || 0, n = $id('rc-note');
-    if (n) n.innerHTML = free >= a ? '<span style="color:var(--green)">✓ Free balance is enough. Tap "Activate Package" to start.</span>' : '<span style="color:var(--amber)">Free balance ' + money(free) + '. You need ' + money(a - free) + ' more: tap "Deposit Funds", then activate after admin approval.</span>';
+    if (n) n.innerHTML = free >= a ? '<span style="color:var(--green)">✓ Free balance is enough. Tap "Activate Cycle" to start.</span>' : '<span style="color:var(--amber)">Free balance ' + money(free) + '. You need ' + money(a - free) + ' more: tap "Deposit Funds", then activate after admin approval.</span>';
   }
   const _uai3 = window.updateAmtInfo; window.updateAmtInfo = function (a) { _uai3(a); const e = $id('amt-big'); if (e) e.textContent = '$' + Number(a).toLocaleString(); };
   window.doTopUp = async function () {
@@ -3103,10 +3103,10 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     if ((state.freeDeposit || 0) < amt) { showToast('Free balance is ' + money(state.freeDeposit) + '. Deposit first.'); return depositModal(); }
     try { await api('POST', 'cycle', { principal: amt, lock_days: state.activeLock ? Number(state.activeLock) : null }); }
     catch (e) { return showToast('⚠️ ' + e.message); }
-    await refreshLive(); await loadTasks(); currentQ = 0; refreshAll(); showToast('✅ Package activated: $' + amt + ' (cap $' + amt * 2 + ')'); switchPage('decisions');
+    await refreshLive(); await loadTasks(); currentQ = 0; refreshAll(); showToast('✅ Cycle activated: $' + amt + ' (cap $' + amt * 2 + ')'); switchPage('decisions');
   };
 
-  // ── Lock page: lock an active package, or lock free balance ──
+  // ── Lock page: lock an active cycle, or lock free balance ──
   const LOCKS = [[7, 5], [15, 12], [30, 25], [60, 50]];
   function renderLock() {
     const pg = $id('pg-lock'); if (!pg) return; const host = pg.firstElementChild; if (!host) return;
@@ -3115,29 +3115,29 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     const now = Date.now(), ac = activeCycles();
     const btns = (fn) => '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' + LOCKS.map(l => '<button class="big-btn" style="padding:11px 0;font-size:13px;background:var(--card2);box-shadow:none;color:var(--text)" onclick="' + fn + ',' + l[0] + ')">🔒 ' + l[0] + ' days · +' + l[1] + '%</button>').join('') + '</div>';
     let h = '';
-    if (!ac.length) h += '<div class="card"><div style="font-size:13px;color:var(--muted);line-height:1.7">You have no active package yet. Activate one from the Top Up page, or lock your free balance below.</div></div>';
+    if (!ac.length) h += '<div class="card"><div style="font-size:13px;color:var(--muted);line-height:1.7">You have no active cycle yet. Activate one from the Top Up page, or lock your free balance below.</div></div>';
     ac.forEach((c, i) => {
       const until = c.lock_until ? new Date(c.lock_until).getTime() : 0, locked = until > now;
-      h += '<div class="card" style="border-color:' + (locked ? 'rgba(139,92,246,.4)' : 'var(--border)') + '"><div style="display:flex;justify-content:space-between;align-items:center"><div><div class="c-label">Package ' + (i + 1) + '</div><div style="font-size:18px;font-weight:800;font-family:var(--mono)">' + money(c.principal) + '</div><div style="font-size:11px;color:var(--muted)">Earned ' + money(c.earned) + ' of ' + money(c.cap) + ' cap</div></div>'
+      h += '<div class="card" style="border-color:' + (locked ? 'rgba(139,92,246,.4)' : 'var(--border)') + '"><div style="display:flex;justify-content:space-between;align-items:center"><div><div class="c-label">Cycle ' + (i + 1) + '</div><div style="font-size:18px;font-weight:800;font-family:var(--mono)">' + money(c.principal) + '</div><div style="font-size:11px;color:var(--muted)">Earned ' + money(c.earned) + ' of ' + money(c.cap) + ' cap</div></div>'
         + (locked ? '<span class="chip chip-green">🔒 LOCKED</span>' : '<span class="chip chip-blue">UNLOCKED</span>') + '</div>'
         + (locked ? '<div style="margin-top:10px;font-size:12px;color:var(--purple);line-height:1.7">Locked until <b>' + new Date(until).toLocaleDateString('en-GB') + '</b> (' + Math.ceil((until - now) / 864e5) + ' days left) · +' + Number(c.lock_bonus_pct) + '% bonus on rewards</div>'
-          : '<div style="margin-top:10px;font-size:12px;color:var(--muted);line-height:1.7">Lock this package to earn extra rewards. The principal cannot be withdrawn until the lock ends. Profit stays withdrawable anytime.</div>' + btns("lockCycle('" + c.id + "'")) + '</div>';
+          : '<div style="margin-top:10px;font-size:12px;color:var(--muted);line-height:1.7">Lock this cycle to earn extra rewards. The principal cannot be withdrawn until the lock ends. Profit stays withdrawable anytime.</div>' + btns("lockCycle('" + c.id + "'")) + '</div>';
     });
     const free = state.freeDeposit || 0;
-    h += '<div class="card"><div class="sec-title" style="margin-bottom:6px">Lock free balance</div><div style="font-size:12px;color:var(--muted);line-height:1.7">Free balance: <b style="color:var(--text)">' + money(free) + '</b>. Enter an amount to start a new locked package from it.</div>'
+    h += '<div class="card"><div class="sec-title" style="margin-bottom:6px">Lock free balance</div><div style="font-size:12px;color:var(--muted);line-height:1.7">Free balance: <b style="color:var(--text)">' + money(free) + '</b>. Enter an amount to start a new locked cycle from it.</div>'
       + (free >= 5 ? '<input class="auth-in" id="lk-amt" type="number" min="5" max="' + Math.min(5000, Math.floor(free)) + '" placeholder="Amount (min $5)" value="' + Math.min(5000, Math.floor(free)) + '" style="margin-top:10px">' + btns('lockFree(0') : '<button class="big-btn" style="margin-top:10px" onclick="switchPage(\'recharge\')">Deposit funds first →</button>') + '</div>';
     box.innerHTML = h;
   }
   window.lockCycle = function (id, days) {
     const b = LOCKS.find(l => l[0] === days)[1];
-    ask('Lock package for ' + days + ' days?', 'You get <b>+' + b + '%</b> extra on every reward from now on. The principal of this package <b>cannot be withdrawn until the lock ends</b>. This cannot be undone.', 'Lock now', async () => {
+    ask('Lock cycle for ' + days + ' days?', 'You get <b>+' + b + '%</b> extra on every reward from now on. The principal of this cycle <b>cannot be withdrawn until the lock ends</b>. This cannot be undone.', 'Lock now', async () => {
       try { await api('POST', 'lock', { cycle_id: id, days }); showToast('🔒 Locked for ' + days + ' days'); await refreshLive(); refreshAll(); } catch (e) { showToast('⚠️ ' + e.message); } });
   };
   window.lockFree = function (_, days) {
     const amt = Number(($id('lk-amt') || {}).value), b = LOCKS.find(l => l[0] === days)[1];
     if (!(amt >= 5 && amt <= 5000)) return showToast('⚠️ Amount must be between $5 and $5000');
     if (amt > (state.freeDeposit || 0)) return showToast('⚠️ Free balance is only ' + money(state.freeDeposit));
-    ask('Lock ' + money(amt) + ' for ' + days + ' days?', 'A new package of <b>' + money(amt) + '</b> starts with <b>+' + b + '%</b> reward bonus. The principal <b>cannot be withdrawn until the lock ends</b>. This cannot be undone.', 'Lock and start', async () => {
+    ask('Lock ' + money(amt) + ' for ' + days + ' days?', 'A new cycle of <b>' + money(amt) + '</b> starts with <b>+' + b + '%</b> reward bonus. The principal <b>cannot be withdrawn until the lock ends</b>. This cannot be undone.', 'Lock and start', async () => {
       try { await api('POST', 'cycle', { principal: amt, lock_days: days }); showToast('🔒 Locked ' + money(amt) + ' for ' + days + ' days'); await refreshLive(); await loadTasks(); refreshAll(); } catch (e) { showToast('⚠️ ' + e.message); } });
   };
 
@@ -3148,7 +3148,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     const pg = $id('pg-withdraw'); if (!pg) return;
     const cards = pg.querySelectorAll('.two-col .card-sm');
     if (cards[0]) { cards[0].querySelector('.c-label').textContent = 'Earnings Available'; setTxt('wd-profit', money(state.profit)); cards[0].querySelector('.c-sub').textContent = 'Withdraw anytime'; }
-    if (cards[1]) { cards[1].querySelector('.c-label').textContent = 'Free Deposit'; setTxt('wd-principal', money(state.freeDeposit)); const sub = cards[1].querySelector('.c-sub'); const lk = activeCycles().some(c => c.lock_until && new Date(c.lock_until) > new Date()); sub.textContent = lk ? 'Locked packages excluded' : 'Not in a package'; sub.style.color = 'var(--green)'; }
+    if (cards[1]) { cards[1].querySelector('.c-label').textContent = 'Free Deposit'; setTxt('wd-principal', money(state.freeDeposit)); const sub = cards[1].querySelector('.c-sub'); const lk = activeCycles().some(c => c.lock_until && new Date(c.lock_until) > new Date()); sub.textContent = lk ? 'Locked cycles excluded' : 'Not in a cycle'; sub.style.color = 'var(--green)'; }
     if (!$id('wd-src')) {
       const card = document.createElement('div'); card.className = 'card'; card.id = 'wd-src';
       card.innerHTML = '<div class="sec-title" style="margin-bottom:10px">Withdraw From</div><div style="display:flex;gap:8px"><div class="amt-chip sel" id="ws-earnings" style="flex:1;font-size:12px" onclick="setWdSrc(\'earnings\')">Earnings</div><div class="amt-chip" id="ws-deposit" style="flex:1;font-size:12px" onclick="setWdSrc(\'deposit\')">Free Deposit</div></div><div id="ws-note" style="font-size:11.5px;color:var(--muted);margin-top:8px"></div>';
@@ -3157,7 +3157,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     }
     $id('ws-earnings').classList.toggle('sel', wdSrc === 'earnings'); $id('ws-deposit').classList.toggle('sel', wdSrc === 'deposit');
     const _hasAct = activeCycles().length > 0;
-    setTxt('ws-note', wdSrc === 'deposit' && _hasAct ? 'Available: ' + money(srcBal()) + ' · Withdrawing principal closes your active package(s) and stops their daily income.' : 'Available: ' + money(srcBal()));
+    setTxt('ws-note', wdSrc === 'deposit' && _hasAct ? 'Available: ' + money(srcBal()) + ' · Withdrawing principal closes your active cycle(s) and stops their daily income.' : 'Available: ' + money(srcBal()));
   }
   window.setWdSrc = function (w) { wdSrc = w; renderWdSrc(); };
   window.setWdAmt = function (v) { $id('wd-amt').value = (String(v) === '92.80' ? srcBal().toFixed(2) : v); };
@@ -3217,6 +3217,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       c.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><div><div class="c-label">Today</div><div style="font-size:17px;font-weight:800;font-family:var(--mono)">' + t.done + ' / ' + t.limit + ' <span style="font-size:11px;color:var(--muted);font-weight:500">decisions</span></div></div><div style="text-align:right"><div class="c-label">Income today' + (t.state === 'credited' ? '' : ' (est.)') + '</div><div style="font-size:17px;font-weight:800;font-family:var(--mono);color:var(--green)">' + money(t.estimate) + '</div></div></div><div class="prog-bar" style="margin:10px 0 8px"><div class="prog-fill green" style="width:' + pct + '%"></div></div><div style="font-size:11.5px;color:var(--muted);line-height:1.6">' + msg + '</div>';
     }
     setTxt('abot-decisions-done', String(t.done)); setTxt('abot-decisions-sub', 'of ' + t.limit + ' today'); setTxt('abot-total-earn', Number(t.estimate).toFixed(2));
+    setTxt('abot-avg-acc', t.accuracy === null || t.accuracy === undefined ? '—' : t.accuracy + '%'); setTxt('abot-acc-sub', t.judged ? t.matched + ' of ' + t.judged + ' matched the crowd' : 'Shows after your first decision');
     const pp = t.limit ? Math.min(100, Math.round(t.done / t.limit * 100)) : 0; setTxt('abot-prog-pct', pp + '%'); const f = $id('abot-prog-fill'); if (f) f.style.width = pp + '%';
     try { updateHomeDashboard(); renderDecDots(); } catch (e) {}
   }
@@ -3270,7 +3271,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   const _rb4 = renderBot; renderBot = function () { _rb4(); drawBotLog(); if (todayI) setToday(todayI); };
   const _uai4 = window.updateAmtInfo; window.updateAmtInfo = function (a) { _uai4(a); const e = $id('sel-est-daily'); if (e) e.textContent = 'Up to ' + money(a * 0.005) + '/day · with Bot up to ' + money(a * 0.01) + '/day (varies with accuracy)'; };
 
-  // ═══ v5: live Total Balance + Progress to 2× Cap (from real wallet + all active packages) ═══
+  // ═══ v5: live Total Balance + Progress to 2× Cap (from real wallet + all active cycles) ═══
   function walletNums() {
     const ac = activeCycles(), b = (me && me.balances) || {};
     const principal = ac.reduce((a, c) => a + Number(c.principal || 0), 0);
@@ -3286,7 +3287,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     let sp = $id('hm-split');
     if (!sp) { const a = document.querySelector('#pg-home .wh-amount'); if (a) { sp = document.createElement('div'); sp.id = 'hm-split'; sp.style.cssText = 'font-size:11px;color:var(--muted);margin-top:4px;font-family:var(--mono)'; a.after(sp); } }
     if (sp) { const t = todayI && Number(todayI.estimate) > Number(todayI.credited || 0) ? ' · Today est. +' + money(Number(todayI.estimate) - Number(todayI.credited || 0)) : ''; sp.textContent = 'Deposit ' + money(w.dep) + ' · Earnings ' + money(w.earn) + t; }
-    setTxt('hm-cycle', w.n ? w.n + (w.n > 1 ? ' PACKAGES' : ' PACKAGE') + ' ACTIVE' : 'NO ACTIVE PACKAGE');
+    setTxt('hm-cycle', w.n ? w.n + (w.n > 1 ? ' CYCLES' : ' CYCLE') + ' ACTIVE' : 'NO ACTIVE CYCLE');
     const pct = w.cap > 0 ? Math.min(100, w.earned / w.cap * 100) : 0;
     setTxt('cap-pct', (pct === 0 || pct >= 10 ? Math.round(pct) : pct.toFixed(1)) + '%');
     const cf = $id('cap-fill'); if (cf) cf.style.width = pct + '%';
@@ -3296,7 +3297,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   const _uhd5 = window.updateHomeDashboard; window.updateHomeDashboard = function () { try { _uhd5(); } catch (e) {} try { renderWallet(); } catch (e) {} };
   const _rl5 = refreshLive; refreshLive = async function () { await _rl5(); try { renderWallet(); } catch (e) {} };
   const _st5 = setToday; setToday = function (t) { _st5(t); try { renderWallet(); } catch (e) {} };
-  // Keep the home wallet live: quietly re-check every 20s, and fully refresh only when balances/packages changed
+  // Keep the home wallet live: quietly re-check every 20s, and fully refresh only when balances/cycles changed
   let _wsig = '';
   const _sig = m => JSON.stringify([m && m.balances, (m && m.cycles || []).map(c => [c.id, c.status, c.earned, c.principal])]);
   window.pollWallet = async function () {
@@ -3459,13 +3460,13 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       + '<div class="wh-actions"><button class="wh-btn primary" onclick="switchPage(\'recharge\')">Start earning</button><button class="wh-btn secondary" onclick="switchPage(\'team\')">Invite a friend</button></div></div>'
       + '<div class="three-col"><div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--blue)">5</div><div class="c-sub">Ways to earn</div></div>'
       + '<div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--amber)">' + L + '</div><div class="c-sub">Team levels</div></div>'
-      + '<div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--green)">2×</div><div class="c-sub">Potential per package</div></div></div>'
+      + '<div class="card card-sm" style="text-align:center"><div style="font-size:22px;font-weight:700;font-family:var(--mono);color:var(--green)">2×</div><div class="c-sub">Potential per cycle</div></div></div>'
       + '<div class="card"><div class="sec-title">See what you unlock</div><div class="pl-tiers">' + tiers + '</div><div class="pl-out" id="pl-out"></div></div>'
       + feat('🧠', 'rgba(59,130,246,.12)', 'Decisions that pay', 'Answer a few questions each day. When your read of the crowd is good, you are rewarded for it.')
       + feat('👥', 'rgba(245,158,11,.12)', 'Win together', 'Build a team and earn when they earn, up to ' + L + ' levels deep. It is paid by ADCE on top, so it never comes out of your team.')
       + feat('🏆', 'rgba(6,182,212,.12)', 'Weekly team pool', P.on ? 'Every week, a share of client revenue is split between the most active members. The more your team shows up, the more you can take home.' : 'A weekly prize for the most active members and teams. It is paused right now.')
       + '<div class="card" id="pl-week"></div>'
-      + feat('🎁', 'rgba(245,158,11,.12)', 'Referral bonus', A.on ? 'Invite a friend. When they start their first package, you get a one-time bonus from ADCE, up to $' + num(A.max) + '.' : 'A one-time thank-you when a friend you invited starts their first package. Launching soon.', A.on ? '' : '<span class="chip chip-amber">Coming soon</span>')
+      + feat('🎁', 'rgba(245,158,11,.12)', 'Referral bonus', A.on ? 'Invite a friend. When they start their first cycle, you get a one-time bonus from ADCE, up to $' + num(A.max) + '.' : 'A one-time thank-you when a friend you invited starts their first cycle. Launching soon.', A.on ? '' : '<span class="chip chip-amber">Coming soon</span>')
       + feat('🔒', 'rgba(139,92,246,.12)', 'Lock for more', 'Commit for ' + minLock + ' to ' + maxLockD + ' days and boost your decision income by up to +' + num(maxLock) + '%. You choose, and your profit stays withdrawable.')
       + feat('💸', 'rgba(16,185,129,.12)', 'Your profit is yours', 'Withdraw your profit any time, from $5.')
       + '<div class="wallet-hero" style="text-align:center"><div class="wh-orb1"></div><div style="position:relative"><div style="font-size:17px;font-weight:700;letter-spacing:-.3px">Ready to see what your decisions are worth?</div>'
@@ -3477,7 +3478,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   function tierOut(i) {
     const t = (cur.tiers && cur.tiers.length ? cur.tiers : FALLBACK.tiers)[i], o = $('pl-out'); if (!t || !o) return;
     document.querySelectorAll('[data-pl-tier]').forEach(e => e.classList.toggle('sel', e.getAttribute('data-pl-tier') == i));
-    o.innerHTML = 'A $' + t.min.toLocaleString('en-US') + ' package gives you <b>' + t.decisions + '</b> decisions every day. More decisions, more chances to earn.';
+    o.innerHTML = 'A $' + t.min.toLocaleString('en-US') + ' cycle gives you <b>' + t.decisions + '</b> decisions every day. More decisions, more chances to earn.';
   }
   async function weekCard() {
     const box = $('pl-week'); if (!box) return;
@@ -3486,7 +3487,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     let p = null; if (tok()) { try { p = await window.adceApi('GET', 'pool'); } catch (e) {} }
     const me = (p && p.me) || {}, days = Math.min(7, Math.round(me.own_days || 0)), need = P.min_days;
     let msg;
-    if (!p || !p.on || !p.has_package) msg = 'Start a package and finish your daily decisions to join this week\'s pool.';
+    if (!p || !p.on || !p.has_package) msg = 'Start a cycle and finish your daily decisions to join this week\'s pool.';
     else if (me.eligible) msg = 'You are in this week\'s pool. Keep going, and bring your team along.';
     else msg = 'Finish ' + Math.max(1, need - days) + ' more day' + (need - days === 1 ? '' : 's') + ' to join this week\'s pool.';
     box.innerHTML = '<div class="sec-title">Your week</div><div class="pl-dots">' + [0, 1, 2, 3, 4, 5, 6].map(i => '<i class="' + (i < days ? 'on' : '') + '"></i>').join('') + '</div>'
@@ -3542,6 +3543,117 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   };
   setInterval(() => { const pg = $('pg-bonuses'); if (pg && pg.classList.contains('active')) drawBonuses(); }, 20000);
   window.refreshPool = weekCard;
+})();
+// ═══ INSIGHTS (live) ═══
+(function insightsUI() {
+  const $ = id => document.getElementById(id);
+  const tok = () => { try { return localStorage.getItem('adce_token') || ''; } catch (e) { return ''; } };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const usd = n => '$' + (Math.round(Number(n || 0) * 100) / 100).toFixed(2);
+  const CLR = ['var(--blue)', 'var(--amber)', 'var(--purple)', 'var(--cyan)', 'var(--green)'];
+  const dow = d => { try { return new Date(d + 'T00:00:00Z').toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' }); } catch (e) { return ''; } };
+  const bar = (name, val, clr, sub) => '<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span style="color:var(--text2)">' + esc(name) + (sub ? ' <span style="color:var(--muted);font-size:11px">' + esc(sub) + '</span>' : '') + '</span><span style="font-family:var(--mono);font-weight:600;color:' + clr + '">' + (val === null ? '—' : val + '%') + '</span></div><div class="prog-bar" style="height:6px"><div class="prog-fill" style="width:' + (val || 0) + '%;background:' + clr + '"></div></div></div>';
+  function ensureHead() {
+    const pg = $('pg-insights'); if (!pg || $('ins-stats')) return;
+    const box = pg.firstElementChild, first = box && box.firstElementChild; if (!first) return;
+    first.id = 'ins-analysis';
+    const s = document.createElement('div'); s.id = 'ins-stats'; s.className = 'three-col';
+    first.after(s);
+  }
+  let loaded = false;
+  async function render() {
+    ensureHead();
+    const sc = $('insights-scores'), tr = $('trend-chart'), cp = $('cat-perf'); if (!sc || !tr || !cp) return;
+    const ana = $('ins-analysis'), stats = $('ins-stats');
+    if (!loaded) { const h0 = ana && ana.querySelector('div > div:nth-child(2)'); if (h0) h0.innerHTML = '<div style="font-size:13px;font-weight:600;color:var(--cyan)">Insights</div><div style="font-size:12px;color:var(--muted);margin-top:4px">Loading your numbers…</div>'; sc.innerHTML = ''; tr.innerHTML = ''; cp.innerHTML = ''; }
+    if (!tok() || !window.adceApi) return;
+    let d; try { d = await window.adceApi('GET', 'insights'); } catch (e) { return; }
+    if (!d) return; loaded = true;
+    const head = ana && ana.querySelector('div > div:nth-child(2)');
+    if (!d.decisions_30d) {
+      if (head) head.innerHTML = '<div style="font-size:13px;font-weight:600;color:var(--cyan)">Insights</div><div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.6">Make your first decisions and this page fills up with your accuracy, confidence and progress.</div>';
+      if (stats) stats.innerHTML = ''; sc.innerHTML = ''; tr.innerHTML = ''; cp.innerHTML = '<div style="font-size:12.5px;color:var(--muted);text-align:center;padding:14px 8px">Nothing to show yet.</div>';
+      return;
+    }
+    // today's analysis (plain rules on the member's own numbers)
+    const t = d.trend, last = t[t.length - 1], prev = t.slice(0, -1).reverse().find(x => x.accuracy !== null);
+    const best = d.categories.slice().sort((a, b) => b.accuracy - a.accuracy)[0];
+    let msg;
+    if (last.accuracy !== null && prev) { const diff = last.accuracy - prev.accuracy; msg = 'Today your accuracy is ' + last.accuracy + '%, ' + (diff === 0 ? 'the same as' : (diff > 0 ? 'up ' + diff + ' points from' : 'down ' + Math.abs(diff) + ' points from')) + ' your last scored day.'; }
+    else if (last.accuracy !== null) msg = 'Today your accuracy is ' + last.accuracy + '%.';
+    else msg = last.decisions ? 'Your ' + last.decisions + ' decision' + (last.decisions === 1 ? '' : 's') + ' today will be scored when the day is credited.' : 'No decisions yet today. Finish your daily decisions to keep your streak going.';
+    if (best && d.categories.length > 1) msg += ' Strongest area: ' + best.name + ' (' + best.accuracy + '%).';
+    if (head) head.innerHTML = '<div style="font-size:13px;font-weight:600;color:var(--cyan)">Analysis — Today</div><div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.6">' + esc(msg) + '</div>';
+    const card = (v, l, c) => '<div class="card card-sm" style="text-align:center"><div style="font-size:19px;font-weight:700;font-family:var(--mono);color:' + c + '">' + v + '</div><div class="c-sub">' + l + '</div></div>';
+    if (stats) stats.innerHTML = card(d.decisions_30d, 'Decisions · 30d', 'var(--blue)') + card(d.streak + 'd', 'Day streak', 'var(--amber)') + card(usd(d.earned_7d), 'Earned · 7d', 'var(--green)');
+    sc.innerHTML = bar('Accuracy', d.accuracy, 'var(--blue)', 'match with the crowd') + bar('Confidence', d.confidence, 'var(--purple)', 'average you set') + bar('Participation', d.participation, 'var(--cyan)', 'full days this week');
+    tr.innerHTML = t.map((x, i) => {
+      const today = i === t.length - 1, h = x.accuracy === null ? 6 : Math.max(6, Math.round(x.accuracy / 100 * 100));
+      return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><span style="font-size:10px;font-family:var(--mono);color:' + (today ? 'var(--cyan)' : 'var(--muted)') + '">' + (x.accuracy === null ? '–' : x.accuracy) + '</span>'
+        + '<div style="width:100%;height:' + h + 'px;border-radius:6px 6px 3px 3px;background:' + (today ? 'linear-gradient(180deg,var(--cyan),var(--blue))' : 'var(--card2)') + ';border:0.5px solid ' + (today ? 'var(--cyan)' : 'var(--border)') + '"></div>'
+        + '<span style="font-size:9.5px;color:var(--muted)">' + dow(x.day) + '</span></div>';
+    }).join('');
+    const tl = tr.nextElementSibling; if (tl) tl.innerHTML = '<span style="font-size:10px;color:var(--muted)">Accuracy by day · – means not scored yet</span>';
+    cp.innerHTML = d.categories.length ? d.categories.map((c, i) => '<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:0.5px solid var(--border)"><span style="font-size:13px">' + esc(c.name) + ' <span style="color:var(--muted);font-size:11px">· ' + c.decisions + '</span></span>'
+      + '<div style="display:flex;align-items:center;gap:8px"><div style="width:50px;height:5px;background:var(--card2);border-radius:4px;overflow:hidden"><div style="height:100%;width:' + c.accuracy + '%;background:' + CLR[i % CLR.length] + ';border-radius:4px"></div></div><span style="font-family:var(--mono);font-size:12px;font-weight:600;color:' + CLR[i % CLR.length] + ';min-width:34px;text-align:right">' + c.accuracy + '%</span></div></div>').join('')
+      : '<div style="font-size:12.5px;color:var(--muted);text-align:center;padding:14px 8px">Categories appear once your decisions are scored.</div>';
+  }
+  window.renderInsights = render;
+  setInterval(() => { const p = $('pg-insights'); if (p && p.classList.contains('active')) render(); }, 30000);
+})();
+
+// ═══ HISTORY: dynamic wallet cards + more filters ═══
+(function historyUI() {
+  const $ = id => document.getElementById(id);
+  const usd = n => { const v = Math.round(Number(n || 0) * 100) / 100; return (v < 0 ? '-$' : '$') + Math.abs(v).toFixed(2); };
+  const FILTERS = [['all', 'All'], ['decision', 'Decisions'], ['team', 'Team'], ['referral', 'Referral'], ['pool', 'Pool'], ['topup', 'Deposits'], ['withdraw', 'Withdrawals'], ['cycle', 'Cycles'], ['lock', 'Lock'], ['credit', 'Credits & fees']];
+  const EMPTY = { decision: 'No decision income yet. Finish your daily decisions to earn.', team: 'No team bonus yet. It arrives when your team earns.', referral: 'No referral bonus yet.', pool: 'No pool reward yet. Finish your daily decisions to take part.', topup: 'No deposits yet.', withdraw: 'No withdrawals yet.', cycle: 'No cycles yet. Start one from Recharge.', lock: 'No locked cycles. Lock a cycle to boost its income.', credit: 'No credits or fees.' };
+  let cur = 'all';
+  const T = () => (window.__hist && window.__hist.totals) || null;
+  const K = (t, k) => (t && t.kinds && t.kinds[k]) || { sum: 0, count: 0, today: 0, week: 0 };
+  const sumK = (t, ks, f) => ks.reduce((a, k) => a + K(t, k)[f], 0);
+  const G = (o, k) => (o && o[k]) || { sum: 0, count: 0 };
+  const dshort = iso => { try { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
+  function cards(f) {
+    const t = T(); if (!t) return null;
+    const INC = ['decision_reward', 'referral_bonus', 'activation_bonus', 'pool_reward', 'admin_credit'];
+    const w7 = x => 'Last 7 days ' + usd(x), td = x => 'Today ' + usd(x);
+    const dep = t.deposits || {}, wd = t.withdrawals || {}, cy = t.cycles || {};
+    const one = (k, l1, l2, col, c2s) => ({ l1, v1: usd(K(t, k).sum), c1: col, s1: td(K(t, k).today), l2, v2: String(K(t, k).count), c2: 'blue', s2: c2s || w7(K(t, k).week) });
+    switch (f) {
+      case 'decision': return { l1: 'Decision Income', v1: usd(K(t, 'decision_reward').sum), c1: 'green', s1: td(K(t, 'decision_reward').today), l2: 'Decisions Made', v2: String(t.decisions), c2: 'blue', s2: K(t, 'decision_reward').count + ' payouts' };
+      case 'team': return one('referral_bonus', 'Team Bonus', 'Payments', 'amber');
+      case 'referral': return one('activation_bonus', 'Referral Bonus', 'Bonuses', 'amber', 'Paid once per friend');
+      case 'pool': return one('pool_reward', 'Pool Rewards', 'Rewards', 'blue');
+      case 'topup': return { l1: 'Total Deposited', v1: usd(G(dep, 'approved').sum), c1: 'blue', s1: G(dep, 'pending').count ? 'Pending ' + usd(G(dep, 'pending').sum) + ' (' + G(dep, 'pending').count + ')' : 'Nothing pending', l2: 'Deposits', v2: String(G(dep, 'approved').count), c2: 'blue', s2: G(dep, 'rejected').count ? G(dep, 'rejected').count + ' rejected' : 'All approved' };
+      case 'withdraw': return { l1: 'Total Withdrawn', v1: usd(G(wd, 'paid').sum), c1: 'red', s1: G(wd, 'pending').count ? 'Pending ' + usd(G(wd, 'pending').sum) + ' (' + G(wd, 'pending').count + ')' : 'Nothing pending', l2: 'Withdrawals', v2: String(G(wd, 'paid').count), c2: 'blue', s2: G(wd, 'rejected').count ? G(wd, 'rejected').count + ' rejected' : 'None rejected' };
+      case 'cycle': return { l1: 'Invested Now', v1: usd(cy.invested_now), c1: 'cyan', s1: 'Earned ' + usd(cy.earned_now) + ' of ' + usd(cy.cap_now) + ' cap', l2: 'Cycles', v2: String(cy.count || 0), c2: 'blue', s2: (cy.active || 0) + ' active · ' + (cy.complete || 0) + ' complete · ' + (cy.closed || 0) + ' closed' };
+      case 'lock': return { l1: 'Locked Now', v1: usd(cy.locked_amount), c1: 'purple', s1: cy.next_unlock ? 'Next unlock ' + dshort(cy.next_unlock) : 'No active lock', l2: 'Locked Cycles', v2: String(cy.ever_locked || 0), c2: 'blue', s2: (cy.locked_count || 0) + ' locked now' };
+      case 'credit': { const ks = ['admin_credit', 'admin_debit', 'bot_fee']; return { l1: 'Net Credits & Fees', v1: usd(sumK(t, ks, 'sum')), c1: sumK(t, ks, 'sum') < 0 ? 'red' : 'green', s1: td(sumK(t, ks, 'today')), l2: 'Entries', v2: String(ks.reduce((a, k) => a + K(t, k).count, 0)), c2: 'blue', s2: 'Credits, adjustments, bot fee' }; }
+      default: return { l1: 'Total Earned', v1: usd(sumK(t, INC, 'sum')), c1: 'green', s1: td(sumK(t, INC, 'today')), l2: 'Total Decisions', v2: String(t.decisions), c2: 'blue', s2: 'Today ' + ((typeof state !== 'undefined' && state.tasksDone) || 0) };
+    }
+  }
+  function drawCards() {
+    const c = cards(cur); if (!c) return;
+    const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
+    set('hs-l1', c.l1); set('hs-v1', c.v1); set('hs-s1', c.s1); set('hs-l2', c.l2); set('hs-v2', c.v2); set('hs-s2', c.s2);
+    const a = $('hs-v1'), b = $('hs-v2'); if (a) a.className = 'c-val ' + c.c1; if (b) b.className = 'c-val ' + c.c2;
+  }
+  function chips() {
+    const box = $('hist-filters'); if (!box) return;
+    box.innerHTML = FILTERS.map(([k, l]) => '<div class="chip ' + (k === cur ? 'chip-blue' : '') + '" data-hf="' + k + '" style="cursor:pointer;white-space:nowrap;' + (k === cur ? '' : 'background:var(--card2);color:var(--muted);border:0.5px solid var(--border);') + '">' + l + '</div>').join('');
+    const on = box.querySelector('.chip-blue'); if (on && on.scrollIntoView && cur !== 'all') { try { box.scrollLeft = Math.max(0, on.offsetLeft - 40); } catch (e) {} }
+    box.querySelectorAll('[data-hf]').forEach(e => { e.onclick = () => { cur = e.getAttribute('data-hf'); chips(); window.renderHistory(); }; });
+  }
+  window.filterHist = function (f) { cur = f || 'all'; chips(); window.renderHistory(); };
+  window.renderHistory = function () {
+    const src = window.historyData || historyData, data = cur === 'all' ? src.filter(h => h.cat !== 'cycle' && h.cat !== 'lock') : src.filter(h => h.cat === cur);
+    const el = $('hist-list'); if (!el) return;
+    drawCards();
+    if (!data.length) { el.innerHTML = '<div style="text-align:center;font-size:12px;color:var(--muted);padding:20px 0">' + (EMPTY[cur] || 'No records found') + '</div>'; return; }
+    el.innerHTML = data.map(h => '<div class="hist-item"><div class="hi-l"><div class="hi-icon" style="background:rgba(59,130,246,0.08)">' + h.icon + '</div><div><div class="hi-title">' + h.title + '</div><div class="hi-date">' + h.sub + '</div></div></div><div class="hi-amt" style="color:' + h.color + '">' + h.amt + '</div></div>').join('');
+  };
+  chips(); setInterval(() => { const p = $('pg-history'); if (p && p.classList.contains('active')) drawCards(); }, 15000);
 })();
 </script>
 </body>
