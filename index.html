@@ -7,6 +7,17 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0B1020">
+<meta name="description" content="ADCE: AI Decision Crowdsourcing Engine. Make daily decisions and earn from real client revenue. Performance-based, no fixed returns.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ADCE">
+<meta property="og:title" content="ADCE | Decisions That Pay">
+<meta property="og:description" content="Make daily decisions, build your team and earn from real client revenue. Performance-based, no fixed returns.">
+<meta property="og:image" content="https://adce-zeta.vercel.app/icon-512.png">
+<meta property="og:url" content="https://adce-zeta.vercel.app/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="ADCE | Decisions That Pay">
+<meta name="twitter:description" content="Make daily decisions, build your team and earn from real client revenue.">
+<meta name="twitter:image" content="https://adce-zeta.vercel.app/icon-512.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -597,6 +608,8 @@ input:checked+.toggle-track::before{transform:translateX(21px);}
 .row b{font-family:var(--mono);font-size:12.5px;word-break:break-all;text-align:right}
 select.auth-in{appearance:none;-webkit-appearance:none}
 textarea.auth-in{min-height:90px;resize:vertical}
+
+.hi-icon{flex-shrink:0}.hi-l{min-width:0}
 </style>
 </head>
 <body>
@@ -1066,11 +1079,15 @@ textarea.auth-in{min-height:90px;resize:vertical}
 
         <div class="card">
           <div class="sec-title" style="margin-bottom:12px;">Refer & Earn</div>
-          <div style="padding:13px;background:var(--card2);border-radius:12px;border:0.5px solid var(--border);margin-bottom:11px;">
-            <div style="font-size:10.5px;color:var(--muted);margin-bottom:5px;">Your Referral Link</div>
+          <div style="padding:13px;background:var(--card2);border-radius:12px;border:0.5px solid var(--border);margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;"><div style="font-size:10.5px;color:var(--muted);">Telegram link</div><button class="chip chip-blue" style="border:none;cursor:pointer;font-family:var(--font);" onclick="copyRef('tg')">Copy</button></div>
             <div style="font-size:12px;font-family:var(--mono);color:var(--blue);word-break:break-all;">https://t.me/ADCE_DecisionBot?start=<span id="ref-code">RK7420</span></div>
           </div>
-          <button class="big-btn" onclick="showToast('🔗 Referral link copied!')">Copy Referral Link</button>
+          <div style="padding:13px;background:var(--card2);border-radius:12px;border:0.5px solid var(--border);margin-bottom:11px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;"><div style="font-size:10.5px;color:var(--muted);">Web link (opens in any browser)</div><button class="chip chip-cyan" style="border:none;cursor:pointer;font-family:var(--font);" onclick="copyRef('web')">Copy</button></div>
+            <div style="font-size:12px;font-family:var(--mono);color:var(--cyan);word-break:break-all;"><span id="ref-origin">https://adce-zeta.vercel.app</span>/?ref=<span id="ref-code-web">RK7420</span></div>
+          </div>
+          <button class="big-btn" onclick="shareRef()">Share Invite</button>
         </div>
 
       </div>
@@ -2730,7 +2747,13 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     const K = { decision_reward: ['Decision reward', 'var(--green)', '✅', 'decision'], referral_bonus: ['Team bonus', 'var(--amber)', '👥', 'team'], deposit: ['Deposit credited', 'var(--blue)', '💰', 'topup'], earnings_withdrawal: ['Withdrawal (earnings)', 'var(--red)', '💸', 'withdraw'], deposit_withdrawal: ['Withdrawal (deposit)', 'var(--red)', '💸', 'withdraw'],
       activation_bonus: ['Referral bonus', 'var(--amber)', '🎁', 'referral'], pool_reward: ['Team pool reward', 'var(--blue)', '🏆', 'pool'], admin_credit: ['Credit from ADCE', 'var(--green)', '🎁', 'credit'], admin_debit: ['Account adjustment', 'var(--red)', '⚖️', 'credit'],
       deposit_refund: ['Refund to deposit wallet', 'var(--blue)', '↩️', 'topup'], deposit_debit: ['Deposit adjustment', 'var(--red)', '⚖️', 'topup'], earnings_refund: ['Withdrawal returned', 'var(--blue)', '↩️', 'withdraw'], bot_fee: ['Auto Bot fee', 'var(--red)', '🤖', 'credit'] };
-    hist.ledger.forEach(r => { const k = K[r.kind] || [r.kind, 'var(--muted)', '📝', 'decision']; const a = Number(r.amount);
+    const dayRows = (hist.daily || []).map(d => { const n = d.parts.length, dt = new Date(d.day + 'T12:00:00Z');
+      const split = n > 1 ? '<br>' + d.parts.map(p => (p.principal ? 'Cycle $' + Number(p.principal).toLocaleString('en-US') : 'Cycle') + ' +$' + Number(p.amount).toFixed(2)).join('<br>') : '';
+      return { t: dt.getTime(), row: { title: 'Decision income', sub: dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) + ' · ' + (d.decisions ? d.decisions + ' decision' + (d.decisions === 1 ? '' : 's') : 'decisions') + (d.bot ? ' (' + d.bot + ' by Bot)' : '') + split, amt: '+$' + Number(d.amount).toFixed(2), color: 'var(--green)', icon: '✅', cat: 'decision' } }; });
+    const rest = [];
+    hist.ledger.forEach(r => { if (r.kind === 'decision_reward') return; rest.push({ t: new Date(r.created_at).getTime(), r }); });
+    const merged = dayRows.map(x => ({ t: x.t, row: x.row })).concat(rest.map(x => ({ t: x.t, r: x.r }))).sort((a, b) => b.t - a.t);
+    merged.forEach(m => { if (m.row) { historyData.push(m.row); return; } const r = m.r; const k = K[r.kind] || [r.kind, 'var(--muted)', '📝', 'decision']; const a = Number(r.amount);
       const who = r.kind === 'referral_bonus' && r.from ? ' · ' + r.from.name + ' (' + r.from.uid + (r.from.level ? ', L' + r.from.level : '') + ')' : '';
       historyData.push({ title: k[0] + who, sub: new Date(r.created_at).toLocaleString('en-GB'), amt: (a >= 0 ? '+$' : '-$') + Math.abs(a).toFixed(2), color: k[1], icon: k[2], cat: k[3] }); });
     hist.deposits.filter(d => d.status !== 'approved').forEach(d => historyData.unshift({ title: 'Deposit ' + d.status, sub: new Date(d.created_at).toLocaleString('en-GB'), amt: '$' + Number(d.amount).toFixed(2), color: 'var(--blue)', icon: '⏳', cat: 'topup' }));
@@ -3002,18 +3025,29 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     el.innerHTML = teamData.map(t => { const o = T.levels[t.l] || { members: 0, active: 0 };
       return '<div class="team-item" style="cursor:pointer" onclick="showLevel(' + t.l + ')"><div class="team-lv-badge" style="background:' + t.c + '22;color:' + t.c + '">L' + t.l + '</div><div class="team-info"><div class="team-name">Level ' + t.l + ' <span style="font-size:10px;color:var(--muted);font-weight:400;">' + t.pct + '% of earnings</span></div><div class="team-count">' + o.members + ' member' + (o.members !== 1 ? 's' : '') + ' · ' + o.active + ' active</div></div><div style="color:var(--muted);font-size:18px">›</div></div>'; }).join('')
       + '<div style="display:flex;justify-content:space-between;padding:11px 0 0;border-top:.5px solid var(--border);margin-top:4px;"><span style="font-size:12px;font-weight:600;color:var(--muted);">Total Team Income (all time)</span><span style="font-size:14px;font-weight:700;font-family:var(--mono);color:var(--green);">$' + Number(T.earned || 0).toFixed(2) + '</span></div>';
-    const cb = [...document.querySelectorAll('#pg-team button')].find(b => /Copy Referral Link/.test(b.textContent)); if (cb) cb.onclick = window.copyRef;
+    paintRef();
     // Team income history: who generated each bonus (name, user ID, level) and when
     let ti = $id('tm-income'); if (!ti) { ti = document.createElement('div'); ti.id = 'tm-income'; ti.className = 'card'; host.appendChild(ti); }
     const inc = (T.income || []).slice(0, 100);
     ti.innerHTML = '<div class="sec-title" style="margin-bottom:8px">Team Income History</div>' + (inc.length ? inc.map(r =>
       '<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:.5px solid var(--border);font-size:12.5px;line-height:1.6"><div><div style="font-weight:700;font-size:13.5px">' + esc(r.name) + '</div><div style="color:var(--muted)">' + esc(r.uid || '—') + (r.level ? ' · Level ' + r.level : '') + '</div><div style="color:var(--muted)">' + new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + '</div></div><div style="font-family:var(--mono);font-weight:700;color:var(--green);white-space:nowrap">+$' + Number(r.amount).toFixed(2) + '</div></div>').join('') : empty('No team income yet. It appears when your team members earn.'));
   };
-  window.copyRef = async function () {
-    const code = (me && me.user && me.user.ref_code) || ''; const link = 'https://t.me/ADCE_DecisionBot?start=' + code;
-    try { await navigator.clipboard.writeText(link); } catch (e) { const t = document.createElement('textarea'); t.value = link; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
-    showToast('🔗 Referral link copied');
+  const refCode = () => ((me && me.user && me.user.ref_code) || '');
+  const refLink = kind => kind === 'web' ? location.origin + '/?ref=' + refCode() : 'https://t.me/ADCE_DecisionBot?start=' + refCode();
+  const copyText = async t => { try { await navigator.clipboard.writeText(t); } catch (e) { const x = document.createElement('textarea'); x.value = t; document.body.appendChild(x); x.select(); document.execCommand('copy'); x.remove(); } };
+  window.copyRef = async function (kind) {
+    if (!refCode()) return showToast('⚠️ Your referral code is not ready yet');
+    await copyText(refLink(kind === 'web' ? 'web' : 'tg'));
+    showToast(kind === 'web' ? '🔗 Web link copied' : '🔗 Telegram link copied');
   };
+  window.shareRef = async function () {
+    if (!refCode()) return showToast('⚠️ Your referral code is not ready yet');
+    const text = 'Join me on ADCE, Decisions That Pay.\nOpen in browser: ' + refLink('web') + '\nOpen in Telegram: ' + refLink('tg');
+    if (navigator.share) { try { await navigator.share({ title: 'ADCE, Decisions That Pay', text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    await copyText(text); showToast('🔗 Invite message copied');
+  };
+  function paintRef() { const c = refCode(); if (!c) return; setTxt('ref-code', c); setTxt('ref-code-web', c); setTxt('ref-origin', location.origin); }
+  setInterval(paintRef, 2500); setTimeout(paintRef, 800);
   window.setWdAmt = function (v) { $id('wd-amt').value = (String(v) === '92.80' ? state.profit.toFixed(2) : v); };
   const _syl = window.syncLabels; window.syncLabels = function () { _syl(); setTxt('tm-members', String(T.total || 0)); };
 
@@ -3621,7 +3655,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     const dep = t.deposits || {}, wd = t.withdrawals || {}, cy = t.cycles || {};
     const one = (k, l1, l2, col, c2s) => ({ l1, v1: usd(K(t, k).sum), c1: col, s1: td(K(t, k).today), l2, v2: String(K(t, k).count), c2: 'blue', s2: c2s || w7(K(t, k).week) });
     switch (f) {
-      case 'decision': return { l1: 'Decision Income', v1: usd(K(t, 'decision_reward').sum), c1: 'green', s1: td(K(t, 'decision_reward').today), l2: 'Decisions Made', v2: String(t.decisions), c2: 'blue', s2: K(t, 'decision_reward').count + ' payouts' };
+      case 'decision': return { l1: 'Decision Income', v1: usd(K(t, 'decision_reward').sum), c1: 'green', s1: td(K(t, 'decision_reward').today), l2: 'Decisions Made', v2: String(t.decisions), c2: 'blue', s2: (t.income_days || 0) + ' paid day' + ((t.income_days || 0) === 1 ? '' : 's') };
       case 'team': return one('referral_bonus', 'Team Bonus', 'Payments', 'amber');
       case 'referral': return one('activation_bonus', 'Referral Bonus', 'Bonuses', 'amber', 'Paid once per friend');
       case 'pool': return one('pool_reward', 'Pool Rewards', 'Rewards', 'blue');

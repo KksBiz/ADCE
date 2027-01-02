@@ -413,6 +413,19 @@ R['GET history'] = async (req, res) => {
     sb.from('cycles').select('principal,lock_days,lock_until,status,earned,cap').eq('user_id', u.id).limit(5000),
     sb.from('gateway_payments').select('amount,status').eq('user_id', u.id).limit(5000),
     sb.from('decisions').select('id', { count: 'exact', head: true }).eq('user_id', u.id)]);
+  // Decision income grouped per day (a day can pay several cycles; members see one row per day).
+  const since90 = new Date(Date.now() - 90 * 864e5).toISOString();
+  const [dr, dd, cid] = await Promise.all([
+    sb.from('ledger').select('amount,note,cycle_id,created_at').eq('user_id', u.id).eq('kind', 'decision_reward').order('created_at', { ascending: false }).limit(5000),
+    sb.from('decisions').select('submitted_at,by_bot').eq('user_id', u.id).gte('submitted_at', since90).limit(8000),
+    sb.from('cycles').select('id,principal').eq('user_id', u.id).limit(5000)]);
+  const prin = {}; (cid.data || []).forEach(x => { prin[x.id] = Number(x.principal); });
+  const dayOf = x => { const m = /^daily:(\d{4}-\d{2}-\d{2})/.exec(x.note || ''); return m ? m[1] : String(x.created_at).slice(0, 10); };
+  const dmap = {};
+  (dr.data || []).forEach(x => { const k = dayOf(x), o = dmap[k] = dmap[k] || { day: k, amount: 0, decisions: 0, bot: 0, parts: {} }; const a = Number(x.amount); o.amount += a; const pk = x.cycle_id || 'x'; o.parts[pk] = o.parts[pk] || { principal: prin[x.cycle_id] || null, amount: 0 }; o.parts[pk].amount += a; });
+  (dd.data || []).forEach(x => { const k = String(x.submitted_at).slice(0, 10); if (dmap[k]) { dmap[k].decisions++; if (x.by_bot) dmap[k].bot++; } });
+  const allDays = Object.values(dmap).sort((a, b) => b.day.localeCompare(a.day));
+  const daily = allDays.slice(0, 90).map(o => ({ day: o.day, amount: r6(o.amount), decisions: o.decisions, bot: o.bot, parts: Object.values(o.parts).map(p => ({ principal: p.principal, amount: r6(p.amount) })).sort((a, b) => (a.principal || 0) - (b.principal || 0)) }));
   const kinds = {}; (al.data || []).forEach(x => { const o = kinds[x.kind] = kinds[x.kind] || { sum: 0, count: 0, today: 0, week: 0 }, a = Number(x.amount), t = new Date(x.created_at).getTime(); o.sum += a; o.count++; if (t >= t0) o.today += a; if (t >= wk) o.week += a; });
   Object.values(kinds).forEach(o => { o.sum = r6(o.sum); o.today = r6(o.today); o.week = r6(o.week); });
   const grp = (rows, f) => { const o = {}; rows.forEach(x => { const k = f(x); o[k] = o[k] || { sum: 0, count: 0 }; o[k].sum += Number(x.amount); o[k].count++; }); Object.values(o).forEach(v => { v.sum = r6(v.sum); }); return o; };
@@ -420,10 +433,10 @@ R['GET history'] = async (req, res) => {
   const dep = grp((ad.data || []).concat((aq.data || []).map(x => ({ amount: x.amount, status: gstat[x.status] || 'pending' }))), x => x.status);
   const cyc = ac.data || [], now = Date.now(), act = cyc.filter(x => x.status === 'active'), lockedNow = act.filter(x => x.lock_days && x.lock_until && new Date(x.lock_until).getTime() > now);
   const nextUnlock = lockedNow.map(x => new Date(x.lock_until).getTime()).sort((a, b) => a - b)[0] || null;
-  const totals = { kinds, decisions: dc.count || 0, deposits: dep, withdrawals: grp(aw.data || [], x => x.status),
+  const totals = { kinds, decisions: dc.count || 0, income_days: allDays.length, deposits: dep, withdrawals: grp(aw.data || [], x => x.status),
     cycles: { count: cyc.length, active: act.length, complete: cyc.filter(x => x.status === 'complete').length, closed: cyc.filter(x => x.status === 'closed').length, started: r6(cyc.reduce((a, x) => a + Number(x.principal), 0)), invested_now: r6(act.reduce((a, x) => a + Number(x.principal), 0)),
       earned_now: r6(act.reduce((a, x) => a + Number(x.earned), 0)), cap_now: r6(act.reduce((a, x) => a + Number(x.cap), 0)), locked_count: lockedNow.length, locked_amount: r6(lockedNow.reduce((a, x) => a + Number(x.principal), 0)), ever_locked: cyc.filter(x => x.lock_days).length, next_unlock: nextUnlock ? new Date(nextUnlock).toISOString() : null } };
-  return send(res, 200, { ledger, deposits: (d.data || []).concat(gw).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), withdrawals: w.data || [], cycles: c.data || [], totals });
+  return send(res, 200, { ledger, deposits: (d.data || []).concat(gw).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), withdrawals: w.data || [], cycles: c.data || [], daily, totals });
 };
 // Member insights: everything is computed from the member's own scored decisions (last 30 days).
 R['GET insights'] = async (req, res) => {
