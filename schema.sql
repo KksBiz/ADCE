@@ -30,9 +30,10 @@ select ancestor, descendant, level from t where level > 0;
 -- ── CAPACITY TIERS (deposit raises daily decision capacity) ─────────────
 create table capacity_tiers (
   min_deposit numeric primary key,
-  daily_decisions int not null
+  daily_decisions int not null,
+  name text                                   -- the member's rank: Starter, Basic, Growth, Pro, Elite
 );
-insert into capacity_tiers values (5,5),(50,10),(250,20),(1000,40),(3000,60);
+insert into capacity_tiers values (5,5,'Starter'),(50,10,'Basic'),(250,20,'Growth'),(1000,40,'Pro'),(3000,60,'Elite');
 
 -- ── CLIENTS + REVENUE (the only source of rewards) ──────────────────────
 create table clients (
@@ -154,7 +155,7 @@ create table referral_levels (
   enabled boolean not null default true
 );
 insert into referral_levels values (1,10,true),(2,6,true),(3,4,true),(4,3,true),(5,2,true),
-  (6,1.5,true),(7,1,true),(8,0.8,true),(9,0.5,true),(10,0.4,true);
+  (6,1,true),(7,1,true),(8,1,true),(9,1,true),(10,1,true);
 
 -- ── PUBLIC AUDIT VIEW: proves payouts <= client revenue ─────────────────
 create view revenue_audit as
@@ -189,7 +190,7 @@ create table cycles (
 create index on cycles(user_id, status);
 
 create or replace function lock_bonus(d int) returns numeric language sql immutable as $$
-  select case d when 7 then 5 when 15 then 12 when 30 then 25 when 60 then 50 else 0 end $$;
+  select case d when 7 then 5 when 15 then 12.5 when 30 then 20 when 60 then 27.5 when 120 then 35 when 240 then 42.5 when 365 then 50 else 0 end $$;
 
 alter table ledger add column cycle_id uuid references cycles(id);
 
@@ -222,3 +223,8 @@ begin
 end $$;
 create trigger t_lock before insert on ledger for each row execute function enforce_lock();
 alter table ledger add column note text;   -- e.g. USDT tx hash for admin deposits
+
+-- Days with at least one decision per member (streak)
+create or replace function decision_days(p_users uuid[], p_since timestamptz) returns table(user_id uuid, day date) language sql stable set search_path = public as $$
+  select distinct d.user_id, (d.submitted_at at time zone 'UTC')::date from decisions d where d.user_id = any(p_users) and d.submitted_at >= p_since $$;
+revoke all on function decision_days(uuid[], timestamptz) from public, anon, authenticated;

@@ -68,6 +68,7 @@ async function openTasksFor(uid, left) {
   return mixed;
 }
 // The lock bonus only counts while the lock is running (lock_until in the future).
+const LK = require('../lib/locks.js');
 const lockPct = c => (c && c.lock_until && new Date(c.lock_until).getTime() > Date.now() ? Number(c.lock_bonus_pct || 0) : 0);
 // Works out today's income for a user. Pure calculation, nothing is written.
 async function computeDay(uid) {
@@ -154,7 +155,7 @@ async function settleUser(uid, force, pre) {
     const amt = r6(x.amount * scale); if (amt <= 0) continue;
     const { error } = await sb.from('ledger').insert({ user_id: uid, kind: 'decision_reward', amount: amt, cycle_id: x.cycle.id, note });
     if (error) { if (/not funded/.test(error.message)) { blocked = true; break; } continue; }
-    paid += amt; await payUplines(uid, amt);
+    paid += amt; capMilestone(uid, x.cycle, amt); await payUplines(uid, amt);
   }
   if (paid > 0) push.ledger(uid, 'decision_reward', paid);
   if (blocked) return { settled: 0, pending: d.total, state: 'unfunded' };
@@ -260,6 +261,7 @@ R['POST register'] = async (req, res, b) => {
   if (e2) { await sb.auth.admin.deleteUser(cu.user.id); return send(res, 400, { error: e2.message }); }
   const { data: pu } = await sb.from('users').select('uid_code,ref_code').eq('id', cu.user.id).single();
   audit('user:' + String(b.email).toLowerCase(), 'user.register', { referred: !!parent });
+  if (parent) push.notify(parent, 'team', { title: 'New member joined your team', body: String(b.name).trim().slice(0, 40) + ' just registered with your referral code. Welcome them in!', tag: 'joined-' + cu.user.id.slice(0, 8), url: '/?p=team' });
   return send(res, 200, { ok: true, user_id: pu ? pu.uid_code : null, ref_code: pu ? pu.ref_code : null });
 };
 R['POST referrer'] = async (req, res, b) => {
@@ -299,7 +301,7 @@ R['GET me'] = async (req, res) => {
   let sponsor = null;
   if (prof.data && prof.data.referred_by) { const { data: sp } = await sb.from('users').select('name,uid_code').eq('id', prof.data.referred_by).maybeSingle(); if (sp) sponsor = { name: sp.name, uid: sp.uid_code }; }
   if (prof.data) delete prof.data.referred_by;
-  return send(res, 200, { user: prof.data, sponsor, balances: bal, cycles: cyc.data, decisions_today: cnt.count || 0, daily_limit: lim.data || 0, today: (await sAI).info, bot: { owned: !!(prof.data && prof.data.auto_bot), enabled: !!(prof.data && prof.data.bot_enabled), today: botToday, total: br.length, last: br.slice(0, 6).map(r => r.submitted_at) } });
+  return send(res, 200, { user: prof.data, sponsor, balances: bal, cycles: cyc.data, decisions_today: cnt.count || 0, daily_limit: lim.data || 0, streak: (await streakFor([u.id]))[u.id] || 0, rank: LK.rankFor((cyc.data || []).filter(c => c.status === 'active').reduce((a, c) => a + Number(c.principal), 0), await getTiers()), today: (await sAI).info, bot: { owned: !!(prof.data && prof.data.auto_bot), enabled: !!(prof.data && prof.data.bot_enabled), today: botToday, total: br.length, last: br.slice(0, 6).map(r => r.submitted_at) } });
 };
 R['GET tasks'] = async (req, res) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -322,22 +324,64 @@ R['POST decide'] = async (req, res, b) => {
   const { st, info } = await settleAndInfo(u.id, false);
   return send(res, 200, { ok: true, settled: st.settled || 0, today: info });
 };
+// Consecutive days with at least one decision, counted up to today (or yesterday while today is still open).
+async function streakFor(ids) {
+  const out = {}; (ids || []).forEach(i => { out[i] = 0; });
+  if (!ids || !ids.length) return out;
+  const { data, error } = await sb.rpc('decision_days', { p_users: ids, p_since: new Date(Date.now() - 40 * 864e5).toISOString() });
+  if (error || !Array.isArray(data)) return out;
+  const by = {}; data.forEach(r => { (by[r.user_id] = by[r.user_id] || new Set()).add(String(r.day).slice(0, 10)); });
+  const today = todayUTC();
+  for (const id of ids) {
+    const set = by[id]; if (!set) continue;
+    let d = new Date(today + 'T00:00:00Z'); if (!set.has(today)) d = new Date(d.getTime() - 864e5);
+    let n = 0; while (set.has(d.toISOString().slice(0, 10))) { n++; d = new Date(d.getTime() - 864e5); }
+    out[id] = n;
+  }
+  return out;
+}
+// One-time alerts when a cycle crosses 25 / 50 / 75 / 100% of its cap (stateless: compares earned before and after this credit).
+function capMilestone(uid, cyc, add) {
+  try {
+    const cap = Number(cyc.cap), b = Number(cyc.earned), a = b + Number(add);
+    if (!(cap > 0) || !(add > 0)) return;
+    const pc = x => x / cap * 100, hit = [100, 75, 50, 25].find(m => pc(b) < m - 1e-6 && (m === 100 ? a >= cap - 0.000001 : pc(a) >= m));
+    if (!hit) return;
+    const tag = 'cap-' + String(cyc.id).slice(0, 8) + '-' + hit, url = '/?p=lock';
+    if (hit === 100) push.notify(uid, 'earnings', { title: 'Cycle complete', body: 'Your $' + Number(cyc.principal).toFixed(2) + ' cycle reached its $' + cap.toFixed(2) + ' cap. You can start a new cycle any time.', tag, url: '/?p=recharge' });
+    else push.notify(uid, 'earnings', { title: 'Cycle ' + hit + '% of the way', body: 'You have earned $' + a.toFixed(2) + ' of the $' + cap.toFixed(2) + ' cap on your $' + Number(cyc.principal).toFixed(2) + ' cycle.', tag, url });
+  } catch (e) {}
+}
+let tierCache = { t: 0, v: [] };
+async function getTiers() {
+  if (Date.now() - tierCache.t < 60000 && tierCache.v.length) return tierCache.v;
+  const { data } = await sb.from('capacity_tiers').select('*').order('min_deposit', { ascending: true });
+  tierCache = { t: Date.now(), v: (data || []).map(x => ({ min: Number(x.min_deposit), n: Number(x.daily_decisions), name: x.name || null })) };
+  return tierCache.v;
+}
 R['POST cycle'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
   const principal = Number(b.principal), lock = b.lock_days ? Number(b.lock_days) : null;
   if (!(principal >= 5 && principal <= 5000)) return send(res, 400, { error: 'principal must be between $5 and $5000' });
-  if (lock && ![7, 15, 30, 60].includes(lock)) return send(res, 400, { error: 'lock must be 7, 15, 30 or 60 days' });
+  if (lock && !LK.LOCK_DAYS.includes(lock)) return send(res, 400, { error: LK.lockError() });
   const bal = await balances(u.id);
   const { data: act } = await sb.from('cycles').select('principal').eq('user_id', u.id).eq('status', 'active');
   const committed = (act || []).reduce((s, c) => s + Number(c.principal), 0);
   if (principal > Number(bal.deposit_balance) - committed) return send(res, 400, { error: 'Insufficient deposit balance' });
-  const bonus = lock ? (await sb.rpc('lock_bonus', { d: lock })).data : 0;
+  const bonus = lock ? LK.lockBonusFor(lock) : 0;
+  const tiers = await getTiers(), before = LK.rankFor(committed, tiers);
   const { data, error } = await sb.from('cycles').insert({ user_id: u.id, principal, lock_days: lock, lock_bonus_pct: bonus || 0,
     lock_until: lock ? new Date(Date.now() + lock * 864e5).toISOString() : null }).select().single();
   if (error) return send(res, 400, { error: error.message });
   audit('user:' + u.email, 'package.activate', { principal, lock_days: lock });
   await growth.onCycleActivated(u.id, data);
-  return send(res, 200, { cycle: data });
+  const rank = LK.rankFor(committed + principal, tiers), rankUp = !!rank && (!before || rank.level > before.level);
+  try {
+    const [{ data: nm }, { data: mine }] = await Promise.all([sb.from('users').select('name,referred_by').eq('id', u.id).maybeSingle(), sb.from('cycles').select('id').eq('user_id', u.id).limit(2)]);
+    if (rankUp) push.notify(u.id, 'earnings', { title: 'New rank: ' + rank.name, body: (nm && nm.name ? nm.name + ', you' : 'You') + ' reached ' + rank.name + ' rank and now get ' + rank.daily + ' decisions a day.', tag: 'rank', url: '/' });
+    if (nm && nm.referred_by && mine && mine.length === 1) push.notify(nm.referred_by, 'team', { title: 'Your friend started a cycle', body: String(nm.name || 'A member').slice(0, 40) + ' just activated a cycle. Your team is growing!', tag: 'friend-' + String(u.id).slice(0, 8), url: '/?p=team' });
+  } catch (e) {}
+  return send(res, 200, { cycle: data, rank, rank_up: rankUp });
 };
 R['POST withdraw'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
@@ -390,6 +434,49 @@ R['GET cron/daily'] = async (req, res) => {
   if (!process.env.CRON_SECRET || !safeEq(req.headers.authorization || '', 'Bearer ' + process.env.CRON_SECRET)) return send(res, 403, { error: 'forbidden' });
   const r = await settleAll(); const g = await growth.cron(); r.growth = g; audit('system', 'cron.daily', r); return send(res, 200, r);
 };
+// ---------- Greeting notifications (morning / afternoon / evening) ----------
+// Short original lines in the ADCE spirit. No income promises: they talk about decisions, rhythm and yesterday's real credit only.
+const QUOTES = ['Small decisions, made daily, compound.', 'Good decisions start with a calm mind.', 'Consistency beats intensity.', 'Every answer sharpens your judgment.',
+  'Trust data, then trust yourself.', 'Show up today. Your score will follow.', 'Clarity first, confidence second.', 'A steady rhythm builds a strong streak.',
+  'Think it through, then commit.', 'Quality over speed. Accuracy pays.', 'Your crowd sense grows with practice.', 'One sharp decision can change your day.',
+  'Patience is a skill. Practice it.', 'Learn from every outcome.', 'Discipline turns effort into results.', 'Make today\'s set count.',
+  'The best time to decide is now.', 'Progress is quiet. Keep going.', 'Ask why before you answer.', 'Focus on the process, not the noise.',
+  'Great teams decide well together.', 'Your streak is built one day at a time.', 'Stay curious. Stay accurate.', 'Good habits are your edge.'];
+const quoteOf = slot => QUOTES[(Math.floor(Date.now() / 864e5) * 3 + ({ morning: 0, afternoon: 1, evening: 2 })[slot]) % QUOTES.length];
+async function greetRun(slot) {
+  const { data: subs } = await sb.from('push_subscriptions').select('user_id,prefs').limit(20000);
+  const ids = [...new Set((subs || []).filter(x => !x.prefs || x.prefs.reminders !== false).map(x => x.user_id))];
+  const tiers = await getTiers(), day0 = dayStart().toISOString(), since24 = new Date(Date.now() - 864e5).toISOString(); let queued = 0, skipped = 0;
+  const title = { morning: n => 'Good morning, ' + n + ' ☀️', afternoon: n => 'Good afternoon, ' + n + ' 🌤️', evening: n => 'Good evening, ' + n + ' 🌙' }[slot];
+  for (let i = 0; i < ids.length; i += 150) {
+    const ch = ids.slice(i, i + 150);
+    const [us, cy, dc, lg, stk] = await Promise.all([
+      sb.from('users').select('id,name').in('id', ch),
+      sb.from('cycles').select('user_id,principal').eq('status', 'active').in('user_id', ch),
+      sb.from('decisions').select('user_id').gte('submitted_at', day0).in('user_id', ch).limit(20000),
+      slot !== 'afternoon' ? sb.from('ledger').select('user_id,amount').eq('kind', 'decision_reward').gte('created_at', slot === 'morning' ? since24 : day0).in('user_id', ch).limit(20000) : Promise.resolve({ data: [] }),
+      slot !== 'afternoon' ? streakFor(ch) : Promise.resolve({})]);
+    const nm = {}, pr = {}, done = {}, inc = {};
+    (us.data || []).forEach(u => { nm[u.id] = u.name; }); (cy.data || []).forEach(c => { pr[c.user_id] = (pr[c.user_id] || 0) + Number(c.principal); });
+    (dc.data || []).forEach(d => { done[d.user_id] = (done[d.user_id] || 0) + 1; }); (lg.data || []).forEach(l => { inc[l.user_id] = (inc[l.user_id] || 0) + Number(l.amount); });
+    for (const id of ch) {
+      const rk = LK.rankFor(pr[id] || 0, tiers); if (!rk || !nm[id]) { skipped++; continue; }
+      const first = String(nm[id]).trim().split(/\s+/)[0], limit = rk.daily, d = done[id] || 0, left = Math.max(0, limit - d), q = quoteOf(slot); let body = '';
+      const sk = stk[id] || 0, skTxt = sk >= 2 ? '🔥 ' + sk + '-day streak. ' : '';
+      if (slot === 'morning') { if (left <= 0) { skipped++; continue; } body = (inc[id] > 0.005 ? 'Yesterday\'s decision income: $' + inc[id].toFixed(2) + '. ' : '') + skTxt + 'Your ' + limit + ' decisions for today are ready. ' + q; }
+      else if (slot === 'afternoon') { if (left <= 0) { skipped++; continue; } body = (d > 0 ? d + ' of ' + limit + ' decisions done today. Finish the rest to keep your rhythm. ' : 'Your ' + limit + ' decisions are waiting. ') + q; }
+      else { body = left > 0 ? left + ' decision' + (left > 1 ? 's' : '') + ' left today. Finish them before the day closes. ' + q : 'All ' + limit + ' decisions done today. Great work! ' + skTxt + (inc[id] > 0.005 ? 'Today\'s decision income: $' + inc[id].toFixed(2) + '. ' : '') + q; }
+      push.notify(id, 'reminders', { title: title(first), body, tag: 'greet-' + slot, url: '/?p=decisions' }); queued++;
+    }
+  }
+  return { slot, subscribed_users: ids.length, queued, skipped };
+}
+['morning', 'afternoon', 'evening'].forEach(slot => {
+  R['GET cron/greet-' + slot] = async (req, res) => {
+    if (!process.env.CRON_SECRET || !safeEq(req.headers.authorization || '', 'Bearer ' + process.env.CRON_SECRET)) return send(res, 403, { error: 'forbidden' });
+    const r = await greetRun(slot); return send(res, 200, r);
+  };
+});
 R['GET config'] = async (req, res) => {
   const { data } = await sb.from('app_settings').select('key,value').in('key', ['deposit_address', 'deposit_network']);
   const o = {}; (data || []).forEach(r => { o[r.key] = r.value; });
@@ -558,7 +645,7 @@ R['POST admin/close'] = async (req, res, b) => { audit(actorOf(req), 'task.close
     }
     await sb.from('decision_scores').insert({ decision_id: d.id, accuracy, participation: 100, reward }); scored++;
     if (reward > 0) {
-      paid += reward; push.ledger(d.user_id, 'decision_reward', reward);
+      paid += reward; capMilestone(d.user_id, cyc, reward); push.ledger(d.user_id, 'decision_reward', reward);
       const { data: anc } = await sb.from('referral_tree').select('ancestor,level').eq('descendant', d.user_id);
       for (const a of anc || []) {
         const l = (lv || []).find(x => x.level === a.level); if (!l) continue;
@@ -743,7 +830,7 @@ R['GET admin/revenue'] = async (req, res) => {
   const bot = new Set((usr || []).filter(u => u.auto_bot).map(u => u.id));
   let needLo = 0, needHi = 0;
   (cyc || []).forEach(c => { const b = RATE[bot.has(c.user_id) ? 'bot' : 'manual']; needLo += Number(c.principal) * b[0] / 100; needHi += Number(c.principal) * b[1] / 100; });
-  const bonusMax = 1.292;
+  const bonusMax = 1.30;   // decision income + the 10 team levels (30% in total)
   const paidToday = (led || []).reduce((a, r) => a + Number(r.amount), 0);
   return send(res, 200, { revenue: pos.revenue, paid: pos.paid, share: pos.share, available: pos.available,
     need_min_per_day: r6(needLo), need_max_per_day: r6(needHi * bonusMax), paid_today: r6(paidToday),
@@ -752,15 +839,15 @@ R['GET admin/revenue'] = async (req, res) => {
 
 R['POST lock'] = async (req, res, b) => {
   const u = await authed(req); if (!u) return send(res, 401, { error: 'login required' });
-  const days = Number(b.days); if (![7, 15, 30, 60].includes(days)) return send(res, 400, { error: 'Lock must be 7, 15, 30 or 60 days' });
+  const days = Number(b.days); if (!LK.LOCK_DAYS.includes(days)) return send(res, 400, { error: LK.lockError() });
   const { data: c } = await sb.from('cycles').select('*').eq('id', b.cycle_id).eq('user_id', u.id).maybeSingle();
   if (!c || c.status !== 'active') return send(res, 404, { error: 'Active cycle not found' });
   if (c.lock_until && new Date(c.lock_until) > new Date()) return send(res, 400, { error: 'This cycle is already locked until ' + new Date(c.lock_until).toLocaleDateString('en-GB') });
-  const bonus = (await sb.rpc('lock_bonus', { d: days })).data || 0;
-  const { error } = await sb.from('cycles').update({ lock_days: days, lock_bonus_pct: bonus, lock_until: new Date(Date.now() + days * 864e5).toISOString() }).eq('id', c.id);
+  const bonus = LK.lockBonusFor(days);
+  const { data: upd, error } = await sb.from('cycles').update({ lock_days: days, lock_bonus_pct: bonus, lock_until: new Date(Date.now() + days * 864e5).toISOString() }).eq('id', c.id).select().single();
   if (error) return send(res, 400, { error: error.message });
   audit('user:' + u.email, 'package.lock', { cycle: c.id, days, bonus });
-  return send(res, 200, { ok: true, bonus_pct: bonus });
+  return send(res, 200, { ok: true, bonus_pct: bonus, cycle: upd });
 };
 
 // ---------- Forgot password (email OTP) ----------
@@ -819,7 +906,7 @@ module.exports = async (req, res) => {
     const h = R[req.method + ' ' + route];
     if (!h) return send(res, 404, { error: 'not found' });
     if (route.startsWith('admin/')) { const g = await adminApi.gate(req, route, req.method); if (g) return send(res, g.status, { error: g.error }); }
-    else if (!route.startsWith('auth/admin') && !['health', 'config', 'cron/daily', 'gateway/nowpayments'].includes(route)) {
+    else if (!route.startsWith('auth/admin') && !['health', 'config', 'cron/daily', 'cron/greet-morning', 'cron/greet-afternoon', 'cron/greet-evening', 'gateway/nowpayments'].includes(route)) {
       const m = await maintenance(); if (m.on) return send(res, 503, { error: m.msg || 'ADCE is under maintenance. Please try again shortly.' });
     }
     const out = await h(req, res, req.body && typeof req.body === 'object' ? req.body : {});

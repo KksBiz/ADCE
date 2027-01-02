@@ -390,7 +390,7 @@ const IN={};document.addEventListener('input',e=>{const k=e.target.dataset&&e.ta
 document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.ch;if(k&&IN[k])IN[k](e.target)});
 const deb=(fn,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms||300)}};
 const memberField=(k,v,l)=>({k,l:l||'Member ID or email',v,ph:'ADCE123456 or name@email.com'});
-const lockOpts=[['','No lock'],['7','7 days (+5% income)'],['15','15 days (+12%)'],['30','30 days (+25%)'],['60','60 days (+50%)']];
+const lockOpts=[['','No lock'],['7','7 days (+5% income)'],['15','15 days (+12.5%)'],['30','30 days (+20%)'],['60','60 days (+27.5%)'],['120','120 days (+35%)'],['240','240 days (+42.5%)'],['365','365 days (+50%)']];
 const afterChange=()=>{if($('ovD').classList.contains('on')&&UD)openUser(UD.d.user.id,UD.tab);if(cur!=='users')reload()};
 
 /* ===== dashboard ===== */

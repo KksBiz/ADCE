@@ -659,7 +659,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
               <div class="wh-amount-label">TOTAL BALANCE</div>
               <div class="wh-amount"><sup>$</sup><span id="hm-balance">342.80</span></div>
             </div>
-            <div class="wh-chip" id="hm-cycle">CYCLE 3 ACTIVE</div>
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><div class="wh-chip" id="hm-cycle">CYCLE 3 ACTIVE</div><div class="wh-chip" id="hm-rank" style="display:none;color:var(--cyan,#22d3ee)"></div><div class="wh-chip" id="hm-streak" style="display:none;color:var(--amber,#f59e0b)"></div></div>
           </div>
           <!-- 2x CAP PROGRESS -->
           <div class="prog-row">
@@ -921,24 +921,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
 
         <div class="card">
           <div class="sec-title" style="margin-bottom:4px;">Lock Period <span style="color:var(--muted);font-size:10.5px;font-weight:400;margin-left:6px;">Optional — earn extra</span></div>
-          <div id="lock-options">
-            <div class="lock-item">
-              <div class="lock-left"><div class="lock-period">7 Days</div><div class="lock-reward">▲ +5% bonus rewards</div></div>
-              <button class="lock-btn" onclick="toggleLock(this,'7','5')">Select</button>
-            </div>
-            <div class="lock-item">
-              <div class="lock-left"><div class="lock-period">15 Days</div><div class="lock-reward">▲ +12% bonus rewards</div></div>
-              <button class="lock-btn" onclick="toggleLock(this,'15','12')">Select</button>
-            </div>
-            <div class="lock-item">
-              <div class="lock-left"><div class="lock-period">30 Days</div><div class="lock-reward">▲ +25% bonus rewards</div></div>
-              <button class="lock-btn" onclick="toggleLock(this,'30','25')">Select</button>
-            </div>
-            <div class="lock-item">
-              <div class="lock-left"><div class="lock-period">60 Days</div><div class="lock-reward">▲ +50% bonus rewards</div></div>
-              <button class="lock-btn" onclick="toggleLock(this,'60','50')">Select</button>
-            </div>
-          </div>
+          <div id="lock-options"></div>
         </div>
 
         <button class="big-btn" onclick="doTopUp()">Confirm Top Up →</button>
@@ -1041,12 +1024,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
 
         <div class="card">
           <div class="sec-title" style="margin-bottom:12px;">Lock Periods</div>
-          <div style="display:flex;flex-direction:column;gap:0;">
-            <div class="lock-item"><div class="lock-left"><div class="lock-period">7 Days</div><div class="lock-reward">+5% extra rewards</div></div><span class="chip chip-blue">+5%</span></div>
-            <div class="lock-item"><div class="lock-left"><div class="lock-period">15 Days</div><div class="lock-reward">+12% extra rewards</div></div><span class="chip chip-cyan">+12%</span></div>
-            <div class="lock-item"><div class="lock-left"><div class="lock-period">30 Days</div><div class="lock-reward">+25% extra rewards</div></div><span class="chip chip-green">+25%</span></div>
-            <div class="lock-item"><div class="lock-left"><div class="lock-period">60 Days</div><div class="lock-reward">+50% extra rewards</div></div><span class="chip chip-amber">+50%</span></div>
-          </div>
+          <div style="display:flex;flex-direction:column;gap:0;" id="lock-periods-list"></div>
           <div style="margin-top:11px;font-size:12px;color:var(--muted);line-height:1.7;background:rgba(59,130,246,0.04);padding:10px;border-radius:10px;">
             💡 <b style="color:var(--blue)">Rule:</b> Profit can be withdrawn anytime. Principal is locked until the lock period ends.
           </div>
@@ -1175,7 +1153,7 @@ textarea.auth-in{min-height:90px;resize:vertical}
             <div class="profile-id" style="margin-top:2px;">User ID: <span id="profile-uid" style="font-family:var(--mono);letter-spacing:.5px">—</span></div>
             <div class="profile-id" style="margin-top:2px;">Referred by: <span id="profile-sponsor">—</span></div>
             <div class="profile-id" style="margin-top:2px;">Joined: <span id="profile-joined">Jan 2025</span></div>
-            <div class="profile-chip">ACTIVE MEMBER</div>
+            <div class="profile-chip" id="pf-chip">ACTIVE MEMBER</div>
           </div>
         </div>
 
@@ -1645,11 +1623,11 @@ const teamData = [
   { l:3, m:7,  pct:4,   e:0, c:'#10B981' },
   { l:4, m:6,  pct:3,   e:0, c:'#8B5CF6' },
   { l:5, m:4,  pct:2,   e:0, c:'#F59E0B' },
-  { l:6, m:4,  pct:1.5, e:0, c:'#EC4899' },
+  { l:6, m:4,  pct:1,   e:0, c:'#EC4899' },
   { l:7, m:3,  pct:1,   e:0, c:'#EF4444' },
-  { l:8, m:2,  pct:0.8, e:0, c:'#6B7FA8' },
-  { l:9, m:1,  pct:0.5, e:0, c:'#6B7FA8' },
-  { l:10,m:0,  pct:0.4, e:0, c:'#3D4F6A' },
+  { l:8, m:2,  pct:1,   e:0, c:'#6B7FA8' },
+  { l:9, m:1,  pct:1,   e:0, c:'#6B7FA8' },
+  { l:10,m:0,  pct:1,   e:0, c:'#3D4F6A' },
 ];
 // Simulate each member earning avg $8/day; calc team income dynamically
 teamData.forEach(t => {
@@ -3018,9 +2996,9 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
 
   // ── Account status (Inactive until a cycle is activated) ──
   function renderStatus() {
-    const on = !!(me && me.user && me.user.activated_at);
+    const rk = me && me.rank, on = !!(rk || (me && me.user && me.user.activated_at));
     const chipEl = document.querySelector('.profile-chip');
-    if (chipEl) { chipEl.textContent = on ? 'ACTIVE MEMBER' : 'INACTIVE'; chipEl.style.color = on ? '' : 'var(--amber)'; chipEl.style.background = on ? '' : 'rgba(245,158,11,.14)'; chipEl.style.borderColor = on ? '' : 'rgba(245,158,11,.4)'; }
+    if (chipEl) { chipEl.textContent = on ? (rk ? 'RANK · ' + rk.name.toUpperCase() : 'ACTIVE MEMBER') : 'INACTIVE'; chipEl.style.color = on ? '' : 'var(--amber)'; chipEl.style.background = on ? '' : 'rgba(245,158,11,.14)'; chipEl.style.borderColor = on ? '' : 'rgba(245,158,11,.4)'; }
     const oldB = $id('acct-status'); if (oldB) oldB.remove();
     const p = me && me.user; if (p) { const row = $id('profile-contact'); const txt = (p.phone ? (p.country_code || '') + ' ' + p.phone : '') ; if (row) row.textContent = txt; }
   }
@@ -3184,20 +3162,22 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     if ((state.freeDeposit || 0) < amt) { showToast('Free balance is ' + money(state.freeDeposit) + '. Deposit first.'); return depositModal(); }
     let cr; try { cr = await api('POST', 'cycle', { principal: amt, lock_days: state.activeLock ? Number(state.activeLock) : null }); }
     catch (e) { return showToast('⚠️ ' + e.message); }
-    await refreshLive(); await loadTasks(); currentQ = 0; refreshAll(); showToast('✅ Cycle activated: $' + amt + ' (cap $' + amt * 2 + ')'); switchPage('decisions'); window.showCycleSlip(cr && cr.cycle);
+    await refreshLive(); await loadTasks(); currentQ = 0; refreshAll(); showToast('✅ Cycle activated: $' + amt + ' (cap $' + amt * 2 + ')'); switchPage('decisions'); if (cr && cr.cycle) (cr.cycle.lock_days ? window.showLockSlip : window.showCycleSlip)(cr.cycle, cr.rank_up);
   };
 
   // ── Cycle activation slip: a 3:4 share card the member can post to their team ──
   function slipCard(d) {
-    const rows = [['User Name', d.name], ['User ID', d.uid], ['Cycle Amount', d.amount]]; if (d.lock) rows.push(['Lock', d.lock]); rows.push(['Date', d.date]);
-    return drawSlipCard({ title: 'Voila!', sub: 'My ADCE cycle is now live', rows, foot: d.code ? 'Join with my code: ' + d.code : '' });
+    const rows = [['User Name', d.name], ['User ID', d.uid]]; if (d.rank) rows.push(['Rank', d.rank + (d.up ? '  ▲' : '')]); rows.push(['Cycle Amount', d.amount]);
+    if (d.kind === 'lock') { rows.push(['Lock Period', d.lockDays + ' days']); rows.push(['Bonus', '+' + d.lockPct + '% rewards']); rows.push(['Unlocks On', d.unlock]); }
+    else { if (d.lock) rows.push(['Lock', d.lock]); rows.push(['Date', d.date]); }
+    return drawSlipCard(d.kind === 'lock' ? { title: 'Locked!', sub: 'My cycle is locked for ' + d.lockDays + ' days', rows, foot: d.code ? 'Join with my code: ' + d.code : '' }
+      : { title: 'Voila!', sub: 'My ADCE cycle is now live', rows, foot: d.code ? 'Join with my code: ' + d.code : '' });
   }
-  window.showCycleSlip = function (cy) {
+  function openCycleSlip(kind, cy, up) {
     if (!cy || !me || !me.user) return;
-    const fmt = n => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
-    const d = { name: me.user.name || '', uid: me.user.uid_code || '', amount: fmt(cy.principal),
-      date: new Date(cy.created_at || Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), code: refCode(),
-      lock: cy.lock_days ? cy.lock_days + ' days (+' + Number(cy.lock_bonus_pct || 0) + '%)' : '' };
+    const fmt = n => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }), dt = x => new Date(x).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const d = { kind, up: !!up, name: me.user.name || '', uid: me.user.uid_code || '', rank: me.rank ? me.rank.name : '', amount: fmt(cy.principal), date: dt(cy.created_at || Date.now()), code: refCode(),
+      lock: cy.lock_days ? cy.lock_days + ' days (+' + pf(cy.lock_bonus_pct || 0) + '%)' : '', lockDays: cy.lock_days, lockPct: pf(cy.lock_bonus_pct || 0), unlock: cy.lock_until ? dt(cy.lock_until) : '' };
     const cv = slipCard(d), old = $id('cyc-slip'); if (old) old.remove();
     const m = document.createElement('div'); m.id = 'cyc-slip'; m.style.cssText = 'position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto';
     m.innerHTML = '<div style="width:100%;max-width:360px;margin:auto"><div id="cs-img" style="border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(56,189,248,.3),0 10px 40px rgba(0,0,0,.5)"></div>'
@@ -3205,8 +3185,9 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       + '<button class="big-btn" id="cs-dl" style="margin-top:8px;background:var(--card2);box-shadow:none;color:var(--text)">Download image</button>'
       + '<button class="big-btn" id="cs-x" style="margin-top:8px;background:transparent;box-shadow:none;color:var(--muted)">Close</button></div>';
     document.body.appendChild(m); cv.style.cssText = 'display:block;width:100%;height:auto'; $id('cs-img').appendChild(cv);
-    const link = refCode() ? refLink('web') : location.origin, text = 'Voila! My ADCE cycle is now live (' + d.amount + ').\nDecisions That Pay.\nJoin: ' + link;
-    const fname = 'ADCE-cycle-' + (d.uid || 'slip') + '.png', dl = () => { const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = fname; a.click(); };
+    const link = refCode() ? refLink('web') : location.origin;
+    const text = (kind === 'lock' ? 'Locked! My ADCE cycle (' + d.amount + ') is locked for ' + d.lockDays + ' days.' : 'Voila! My ADCE cycle is now live (' + d.amount + ').') + (d.rank ? '\nMy rank: ' + d.rank + '.' : '') + '\nDecisions That Pay.\nJoin: ' + link;
+    const fname = 'ADCE-' + (kind === 'lock' ? 'lock' : 'cycle') + '-' + (d.uid || 'slip') + '.png', dl = () => { const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = fname; a.click(); };
     $id('cs-x').onclick = () => m.remove();
     $id('cs-dl').onclick = dl;
     $id('cs-share').onclick = async () => {
@@ -3217,7 +3198,9 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
       } catch (e) { if (e && e.name === 'AbortError') return; }
       await copyText(text); dl(); showToast('Image saved and message copied. Paste it in your team chat');
     };
-  };
+  }
+  window.showCycleSlip = (cy, up) => openCycleSlip('cycle', cy, up);
+  window.showLockSlip = (cy, up) => openCycleSlip('lock', cy, up);
 
   // ── Home "AI Performance Score": live from the member's own last 30 days ──
   let scBusy = false, scAt = 0;
@@ -3233,40 +3216,69 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   window.loadScores = loadScores;
   setInterval(() => { if (me && !document.hidden) loadScores(); }, 60000);
 
-  // ── Lock page: lock an active cycle, or lock free balance ──
-  const LOCKS = [[7, 5], [15, 12], [30, 25], [60, 50]];
+  // ── Lock page: lock an active cycle, or lock free balance. Lock periods come from the server (GET plan) ──
+  let LOCKS = [[7, 5], [15, 12.5], [30, 20], [60, 27.5], [120, 35], [240, 42.5], [365, 50]];
+  const pf = n => String(Number(n));
+  const dayFmt = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const lockChip = i => ['chip-blue', 'chip-cyan', 'chip-green', 'chip-amber', 'chip-blue', 'chip-cyan', 'chip-green'][i % 7];
+  function buildLockLists() {
+    const rc = $id('lock-options');
+    if (rc) {
+      const sel = state.activeLock ? String(state.activeLock) : '';
+      rc.innerHTML = LOCKS.map(l => '<div class="lock-item"><div class="lock-left"><div class="lock-period">' + l[0] + ' Days</div><div class="lock-reward">▲ +' + pf(l[1]) + '% bonus rewards</div></div><button class="lock-btn' + (sel === String(l[0]) ? ' active' : '') + '" onclick="toggleLock(this,\'' + l[0] + '\',\'' + pf(l[1]) + '\')">' + (sel === String(l[0]) ? 'Selected ✓' : 'Select') + '</button></div>').join('');
+    }
+    const pl = $id('lock-periods-list');
+    if (pl) pl.innerHTML = LOCKS.map((l, i) => '<div class="lock-item"><div class="lock-left"><div class="lock-period">' + l[0] + ' Days</div><div class="lock-reward">+' + pf(l[1]) + '% extra rewards</div></div><span class="chip ' + lockChip(i) + '">+' + pf(l[1]) + '%</span></div>').join('');
+  }
+  async function loadLockPlan() {
+    try { const d = await api('GET', 'plan'); if (d && d.locks && d.locks.length) { LOCKS = d.locks.map(l => [Number(l.days), Number(l.pct)]); buildLockLists(); renderLock(); }
+      if (d && d.levels) { d.levels.forEach(l => { const t = teamData[l.level - 1]; if (t) t.pct = Number(l.pct); }); try { renderTeam(); } catch (e) {} } } catch (e) {}
+  }
   function renderLock() {
     const pg = $id('pg-lock'); if (!pg) return; const host = pg.firstElementChild; if (!host) return;
     const old = $id('lk-title'); if (old) { const c = old.closest('.card'); if (c) c.style.display = 'none'; }
     let box = $id('lk-live'); if (!box) { box = document.createElement('div'); box.id = 'lk-live'; box.style.cssText = 'display:flex;flex-direction:column;gap:14px'; host.prepend(box); }
-    const now = Date.now(), ac = activeCycles();
-    const btns = (fn) => '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' + LOCKS.map(l => '<button class="big-btn" style="padding:11px 0;font-size:13px;background:var(--card2);box-shadow:none;color:var(--text)" onclick="' + fn + ',' + l[0] + ')">🔒 ' + l[0] + ' days · +' + l[1] + '%</button>').join('') + '</div>';
+    const now = Date.now(), ac = activeCycles(), last = LOCKS.length - 1;
+    const btns = fn => '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' + LOCKS.map((l, i) => '<button class="big-btn" style="padding:11px 0;font-size:13px;background:var(--card2);box-shadow:none;color:var(--text);' + (i === last && LOCKS.length % 2 ? 'grid-column:span 2' : '') + '" onclick="' + fn + ',' + l[0] + ')">🔒 ' + l[0] + ' days · +' + pf(l[1]) + '%</button>').join('') + '</div>';
+    const bar = (pc, col) => '<div class="prog-bar" style="margin-top:6px"><div class="prog-fill" style="width:' + Math.max(0, Math.min(100, pc)) + '%' + (col ? ';background:' + col : '') + '"></div></div>';
     let h = '';
+    const lockedNow = ac.filter(c => c.lock_until && new Date(c.lock_until).getTime() > now), lockedAmt = lockedNow.reduce((a, c) => a + Number(c.principal), 0);
+    const nextUnlock = lockedNow.length ? Math.min.apply(null, lockedNow.map(c => new Date(c.lock_until).getTime())) : 0;
+    if (ac.length) h += '<div class="card" style="background:linear-gradient(135deg,rgba(139,92,246,.10),rgba(59,130,246,.05));border-color:rgba(139,92,246,.25)"><div class="two-col" style="gap:10px">'
+      + '<div><div class="c-label">Active cycles</div><div style="font-size:20px;font-weight:800;font-family:var(--mono)">' + ac.length + '</div><div class="c-sub">' + money(ac.reduce((a, c) => a + Number(c.principal), 0)) + ' invested</div></div>'
+      + '<div><div class="c-label">Locked now</div><div style="font-size:20px;font-weight:800;font-family:var(--mono);color:var(--purple)">' + lockedNow.length + '</div><div class="c-sub">' + (lockedNow.length ? money(lockedAmt) + ' · next unlock ' + dayFmt(nextUnlock) : 'No lock running') + '</div></div></div></div>';
     if (!ac.length) h += '<div class="card"><div style="font-size:13px;color:var(--muted);line-height:1.7">You have no active cycle yet. Activate one from the Top Up page, or lock your free balance below.</div></div>';
     ac.forEach((c, i) => {
-      const until = c.lock_until ? new Date(c.lock_until).getTime() : 0, locked = until > now;
-      h += '<div class="card" style="border-color:' + (locked ? 'rgba(139,92,246,.4)' : 'var(--border)') + '"><div style="display:flex;justify-content:space-between;align-items:center"><div><div class="c-label">Cycle ' + (i + 1) + '</div><div style="font-size:18px;font-weight:800;font-family:var(--mono)">' + money(c.principal) + '</div><div style="font-size:11px;color:var(--muted)">Earned ' + money(c.earned) + ' of ' + money(c.cap) + ' cap</div></div>'
+      const until = c.lock_until ? new Date(c.lock_until).getTime() : 0, locked = until > now, cap = Number(c.cap) || Number(c.principal) * 2, ep = cap > 0 ? Number(c.earned) / cap * 100 : 0;
+      const total = (Number(c.lock_days) || 0) * 864e5, lp = locked && total ? (1 - (until - now) / total) * 100 : 0, left = Math.ceil((until - now) / 864e5);
+      h += '<div class="card" style="border-color:' + (locked ? 'rgba(139,92,246,.4)' : 'var(--border)') + '"><div style="display:flex;justify-content:space-between;align-items:center"><div><div class="c-label">Cycle ' + (ac.length - i) + ' · started ' + dayFmt(c.created_at) + '</div><div style="font-size:18px;font-weight:800;font-family:var(--mono)">' + money(c.principal) + '</div></div>'
         + (locked ? '<span class="chip chip-green">🔒 LOCKED</span>' : '<span class="chip chip-blue">UNLOCKED</span>') + '</div>'
-        + (locked ? '<div style="margin-top:10px;font-size:12px;color:var(--purple);line-height:1.7">Locked until <b>' + new Date(until).toLocaleDateString('en-GB') + '</b> (' + Math.ceil((until - now) / 864e5) + ' days left) · +' + Number(c.lock_bonus_pct) + '% bonus on rewards</div>'
+        + '<div class="prog-row" style="margin-top:10px"><span>Earned ' + money(c.earned) + ' of ' + money(cap) + ' cap</span><span style="color:var(--blue);font-family:var(--mono);font-weight:700">' + Math.round(ep) + '%</span></div>' + bar(ep)
+        + (locked ? '<div class="prog-row" style="margin-top:10px"><span style="color:var(--purple)">Locked ' + c.lock_days + ' days · +' + pf(c.lock_bonus_pct) + '% bonus</span><span style="color:var(--purple);font-family:var(--mono);font-weight:600">' + left + ' day' + (left === 1 ? '' : 's') + ' left</span></div>' + bar(lp, 'linear-gradient(90deg,var(--purple),var(--blue))') + '<div style="margin-top:6px;font-size:11px;color:var(--muted)">Unlocks on ' + dayFmt(until) + '. Profit stays withdrawable anytime.</div>'
           : '<div style="margin-top:10px;font-size:12px;color:var(--muted);line-height:1.7">Lock this cycle to earn extra rewards. The principal cannot be withdrawn until the lock ends. Profit stays withdrawable anytime.</div>' + btns("lockCycle('" + c.id + "'")) + '</div>';
     });
     const free = state.freeDeposit || 0;
     h += '<div class="card"><div class="sec-title" style="margin-bottom:6px">Lock free balance</div><div style="font-size:12px;color:var(--muted);line-height:1.7">Free balance: <b style="color:var(--text)">' + money(free) + '</b>. Enter an amount to start a new locked cycle from it.</div>'
-      + (free >= 5 ? '<input class="auth-in" id="lk-amt" type="number" min="5" max="' + Math.min(5000, Math.floor(free)) + '" placeholder="Amount (min $5)" value="' + Math.min(5000, Math.floor(free)) + '" style="margin-top:10px">' + btns('lockFree(0') : '<button class="big-btn" style="margin-top:10px" onclick="switchPage(\'recharge\')">Deposit funds first →</button>') + '</div>';
+      + (free >= 5 ? '<input class="auth-in" id="lk-amt" type="number" min="5" max="' + Math.min(5000, Math.floor(free)) + '" placeholder="Amount (min $5)" value="' + ((($id('lk-amt') || {}).value) || Math.min(5000, Math.floor(free))) + '" style="margin-top:10px">' + btns('lockFree(0') : '<button class="big-btn" style="margin-top:10px" onclick="switchPage(\'recharge\')">Deposit funds first →</button>') + '</div>';
     box.innerHTML = h;
   }
   window.lockCycle = function (id, days) {
-    const b = LOCKS.find(l => l[0] === days)[1];
-    ask('Lock cycle for ' + days + ' days?', 'You get <b>+' + b + '%</b> extra on every reward from now on. The principal of this cycle <b>cannot be withdrawn until the lock ends</b>. This cannot be undone.', 'Lock now', async () => {
-      try { await api('POST', 'lock', { cycle_id: id, days }); showToast('🔒 Locked for ' + days + ' days'); await refreshLive(); refreshAll(); } catch (e) { showToast('⚠️ ' + e.message); } });
+    const b = (LOCKS.find(l => l[0] === days) || [0, 0])[1];
+    ask('Lock cycle for ' + days + ' days?', 'You get <b>+' + pf(b) + '%</b> extra on decision rewards while the lock runs. The principal of this cycle <b>cannot be withdrawn until the lock ends</b> (' + days + ' days). This cannot be undone.', 'Lock now', async () => {
+      try { const r = await api('POST', 'lock', { cycle_id: id, days }); await refreshLive(); refreshAll(); window.showLockSlip(r && r.cycle); } catch (e) { showToast('⚠️ ' + e.message); } });
   };
   window.lockFree = function (_, days) {
-    const amt = Number(($id('lk-amt') || {}).value), b = LOCKS.find(l => l[0] === days)[1];
+    const amt = Number(($id('lk-amt') || {}).value), b = (LOCKS.find(l => l[0] === days) || [0, 0])[1];
     if (!(amt >= 5 && amt <= 5000)) return showToast('⚠️ Amount must be between $5 and $5000');
     if (amt > (state.freeDeposit || 0)) return showToast('⚠️ Free balance is only ' + money(state.freeDeposit));
-    ask('Lock ' + money(amt) + ' for ' + days + ' days?', 'A new cycle of <b>' + money(amt) + '</b> starts with <b>+' + b + '%</b> reward bonus. The principal <b>cannot be withdrawn until the lock ends</b>. This cannot be undone.', 'Lock and start', async () => {
-      try { const cr = await api('POST', 'cycle', { principal: amt, lock_days: days }); showToast('🔒 Locked ' + money(amt) + ' for ' + days + ' days'); await refreshLive(); await loadTasks(); refreshAll(); window.showCycleSlip(cr && cr.cycle); } catch (e) { showToast('⚠️ ' + e.message); } });
+    ask('Lock ' + money(amt) + ' for ' + days + ' days?', 'A new cycle of <b>' + money(amt) + '</b> starts with <b>+' + pf(b) + '%</b> reward bonus while the lock runs. The principal <b>cannot be withdrawn until the lock ends</b> (' + days + ' days). This cannot be undone.', 'Lock and start', async () => {
+      try { const cr = await api('POST', 'cycle', { principal: amt, lock_days: days }); await refreshLive(); await loadTasks(); refreshAll(); window.showLockSlip(cr && cr.cycle, cr && cr.rank_up); } catch (e) { showToast('⚠️ ' + e.message); } });
   };
+  // keep the Cycle / Lock / Top-Up pages live: refresh when opened and every 20 seconds while they are on screen
+  const _spg = window.switchPage;
+  window.switchPage = function (p) { const r = _spg.apply(this, arguments); if (p === 'lock' || p === 'recharge') { try { refreshLive(); } catch (e) {} } return r; };
+  setInterval(() => { if (me && !document.hidden && (state.currentPage === 'lock' || state.currentPage === 'recharge')) { try { refreshLive(); } catch (e) {} } }, 20000);
+  buildLockLists(); loadLockPlan();
 
   // ── Withdraw: choose Earnings or free Deposit ──
   let wdSrc = 'earnings';
@@ -3329,6 +3341,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
     step1();
   };
   const _sl3 = window.syncLabels; window.syncLabels = function () { _sl3(); try { renderRecharge(); renderWdSrc(); } catch (e) {} };
+  const _sl4 = window.syncLabels; window.syncLabels = function () { _sl4(); try { const r = me && me.rank, h = $id('hm-rank'), pc = $id('pf-chip'); if (h) { h.style.display = r ? '' : 'none'; if (r) h.textContent = 'RANK · ' + r.name.toUpperCase(); } const sk = $id('hm-streak'), n = (me && me.streak) || 0; if (sk) { sk.style.display = n >= 2 ? '' : 'none'; sk.textContent = '🔥 ' + n + '-DAY STREAK'; } if (pc) pc.textContent = r ? 'RANK · ' + r.name.toUpperCase() : 'ACTIVE MEMBER'; } catch (e) {} };
   try { window.setAuthMode(authMode || 'login'); } catch (e) {}
 
   // ═══ v4: manual decisions, daily income card, live bot ═══
@@ -3580,7 +3593,7 @@ window.loadUser = function (e) { delete state.extra; _lu(e); ensureExtra(); appl
   const num = n => String(Math.round(Number(n) * 100) / 100);
   const kfmt = n => n >= 1000 ? (n / 1000) + 'k' : String(n);
   const FALLBACK = { tiers: [{ min: 5, decisions: 5 }, { min: 50, decisions: 10 }, { min: 250, decisions: 20 }, { min: 1000, decisions: 40 }, { min: 3000, decisions: 60 }],
-    levels: new Array(10).fill(0).map((x, i) => ({ level: i + 1 })), locks: [{ days: 7, pct: 5 }, { days: 15, pct: 12 }, { days: 30, pct: 25 }, { days: 60, pct: 50 }],
+    levels: new Array(10).fill(0).map((x, i) => ({ level: i + 1 })), locks: [{ days: 7, pct: 5 }, { days: 15, pct: 12.5 }, { days: 30, pct: 20 }, { days: 60, pct: 27.5 }, { days: 120, pct: 35 }, { days: 240, pct: 42.5 }, { days: 365, pct: 50 }],
     activation: { on: false, pct: 5, max: 250 }, pool: { on: true, pct: 4, min_days: 3, cap_pct: 10 } };
   const css = `
 .pl-hero h2{font-size:22px;font-weight:700;letter-spacing:-.6px;line-height:1.2;margin:10px 0 8px;position:relative}
